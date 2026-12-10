@@ -1,0 +1,24 @@
+{{define "health-pill"}}{{if or (eq .State "checking") (eq .State "disabled")}}<span class="pill hollow h-{{.State}}">{{else}}<span class="pill solid h-{{.State}}">{{end}}{{healthLabel .State}}</span>{{end}}
+
+{{define "kind-tag"}}<span class="kind kind-{{.}}" title="{{kindTitle .}}">{{.}}</span>{{end}}
+
+{{/* connect-commands shows the commands that add Ilekun to Claude Code and
+Codex. With .Token the token is written into them; without it they read
+it from ILEKUN_TOKEN, because Ilekun keeps only the token's hash. The URL
+is one shell argument (shellQuote), so an IPv6 origin's brackets are not
+globbed and an apostrophe in a host does not end the quoting. */}}
+{{define "connect-commands"}}
+  <h3>Claude Code</h3>
+  <pre class="log" id="snippet-claude">claude mcp add --transport http {{.Server}} {{shellQuote .URL}} --header "Authorization: Bearer {{if .Token}}{{.Token}}{{else}}$ILEKUN_TOKEN{{end}}"</pre>
+  <button type="button" class="small" data-copy="snippet-claude">Copy command</button>
+  <h3>Codex</h3>
+  <pre class="log" id="snippet-codex">codex mcp add {{.Server}} --url {{shellQuote .URL}} --bearer-token-env-var ILEKUN_TOKEN</pre>
+  <button type="button" class="small" data-copy="snippet-codex">Copy command</button>
+  <p class="muted">Codex reads the token from <code>ILEKUN_TOKEN</code> each time it starts, so set that variable where Codex runs, for example in your shell profile{{if .Token}}: <code>export ILEKUN_TOKEN="{{.Token}}"</code>{{end}}.</p>
+{{end}}
+
+{{define "principal-tag"}}<span class="pk pk-{{.}}" title="{{if eq . "agent"}}Nebartva agent{{else}}Bearer-token principal{{end}}">{{.}}</span>{{end}}
+
+{{define "when"}}{{if .IsZero}}<span class="muted">never</span>{{else}}<time datetime="{{isoTime .}}" title="{{fmtTime .}}">{{ago .}}</time>{{end}}{{end}}
+
+{{define "companion-cell"}}{{if ne (print .Server.Kind) "nebartva"}}<span class="muted" title="Only Nebartva-authorized servers advertise companion routes">—</span>{{else}}{{with .Companion}}{{if .Routes}}<span class="pill st-enabled" title="{{range $i, $r := .Routes}}{{if $i}}, {{end}}{{$r}}{{end}}">{{len .Routes}} {{if eq (len .Routes) 1}}route{{else}}routes{{end}}</span>{{else}}<span class="pill hollow st-disabled">none advertised</span>{{end}}{{else}}<span class="pill hollow h-checking" title="Read when Ilekun next checks the server">not seen yet</span>{{end}}{{end}}{{end}}

@@ -1,0 +1,43 @@
+{{define "content"}}
+{{$s := .Data}}
+<div class="page-head"><div><h1>Status</h1><p class="sub">This Ilekun instance and its Nebartva configuration.</p></div></div>
+<section class="panel">
+  <div class="panel-head"><h2>Ilekun</h2></div>
+  <dl class="facts">
+    <dt>Version</dt><dd class="mono">{{$s.Version}}</dd>
+    <dt>Public origin</dt><dd class="mono">{{$s.PublicOrigin}}</dd>
+    <dt>Data directory</dt><dd class="mono">{{$s.DataDir}}</dd>
+    <dt>Database schema</dt><dd class="mono">{{$s.SchemaVersion}}</dd>
+    <dt>MCP engine</dt><dd>{{if $s.EngineRunning}}<span class="pill solid h-healthy">running</span>{{else}}<span class="pill solid h-down">not running</span>{{end}}</dd>
+  </dl>
+</section>
+<section class="panel">
+  <div class="panel-head"><h2>MCP endpoints</h2></div>
+  <p class="muted">The URLs to put in agent and client configuration. Both authenticate the same way, with a Nebartva attestation over the exact path or a bearer token.</p>
+  <dl class="facts">
+    <dt>Main catalog</dt><dd><span class="url-copy"><code id="mcp-url">{{$s.MCPURL}}</code><button type="button" class="small" data-copy="mcp-url">Copy</button></span></dd>
+    <dt>A profile's catalog</dt><dd><code>{{$s.ProfileURL}}&lt;profile&gt;</code> <span class="muted">for the profiles on the <a href="/principals#profiles">Principals</a> page, each listed with its URL. The request signer's <code>ilekun</code> alias must allow the paths <code>/mcp</code> and <code>/mcp/p/*</code>.</span></dd>
+  </dl>
+</section>
+<section class="panel">
+  <div class="panel-head"><h2>Signing key</h2></div>
+  <p class="muted">Ilekun's Ed25519 public key (base64url). Nebartva's configuration lists it for the <code>ilekun</code> issuer, request signer and relay.</p>
+  <div class="secret"><code id="pubkey">{{$s.SigningPublicKey}}</code><button type="button" data-copy="pubkey">Copy</button></div>
+</section>
+<section class="panel">
+  <div class="panel-head"><h2>Nebartva</h2></div>
+  {{if $s.Nebartva}}
+  <dl class="facts">
+    <dt>Configured</dt><dd><span class="pill solid h-healthy">yes</span></dd>
+    <dt>URL</dt><dd class="mono">{{$s.NebartvaURL}}</dd>
+    <dt>Service ID</dt><dd class="mono">{{$s.ServiceID}}</dd>
+    <dt>Service token</dt><dd>{{if $s.ServiceToken}}<span class="pill c-set">set</span>{{else}}<span class="pill solid c-unset">unset</span> <span class="muted">granted servers deny and relays fail</span>{{end}}</dd>
+    <dt>Validation callback token</dt><dd>{{if $s.CallbackToken}}<span class="pill c-set">set</span>{{else}}<span class="pill solid c-unset">unset</span>{{end}}</dd>
+    <dt>Issuer / signer / relay</dt><dd class="mono">{{$s.IssuerID}} / {{$s.SignerID}} / {{$s.RelayID}}</dd>
+    <dt>Token principal prefix</dt><dd class="mono">{{$s.AgentIDPrefix}}</dd>
+  </dl>
+  {{else}}
+  <p><span class="pill solid c-unset">not configured</span> Ilekun serves <code>open</code> servers and management reads, and fails closed for everything that needs Nebartva. Agent attestations are rejected.</p>
+  {{end}}
+</section>
+{{end}}

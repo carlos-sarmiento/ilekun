@@ -1,0 +1,59 @@
+{{define "content"}}
+{{$p := .Data}}
+<div class="page-head">
+  <div>
+    <h1>Servers</h1>
+    <p class="sub">Upstream MCP servers installed in Ilekun. A principal sees the enabled servers assigned to it.</p>
+  </div>
+  <a class="button primary" href="/servers/_new">Add server</a>
+</div>
+{{if not $p.Rows}}
+<div class="empty"><strong>No servers installed yet.</strong>Add one to make its tools available to the principals you assign it to.</div>
+{{else}}
+<ul class="tally" aria-label="Health summary">
+  <li><strong>{{len $p.Rows}}</strong> servers</li>
+  {{with index $p.Tally "healthy"}}<li><span class="dot healthy" aria-hidden="true"></span><strong>{{.}}</strong> healthy</li>{{end}}
+  {{with index $p.Tally "needs_grant"}}<li><span class="dot needs_grant" aria-hidden="true"></span><strong>{{.}}</strong> need a grant to list</li>{{end}}
+  {{with index $p.Tally "reachable"}}<li><span class="dot reachable" aria-hidden="true"></span><strong>{{.}}</strong> reachable</li>{{end}}
+  {{with index $p.Tally "down"}}<li><span class="dot down" aria-hidden="true"></span><strong>{{.}}</strong> down</li>{{end}}
+  {{with index $p.Tally "checking"}}<li><span class="dot checking" aria-hidden="true"></span><strong>{{.}}</strong> checking</li>{{end}}
+  {{with index $p.Tally "disabled"}}<li><span class="dot disabled" aria-hidden="true"></span><strong>{{.}}</strong> disabled</li>{{end}}
+</ul>
+<form class="sort-phone" method="get" action="/servers" aria-label="Sort servers">
+  <label for="sort-key">Sort by</label>
+  <select id="sort-key" name="sort">{{range $p.Columns}}<option value="{{.Key}}"{{if eq .Key $p.Sort}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+  <select name="dir" aria-label="Direction"><option value="asc"{{if not $p.Desc}} selected{{end}}>ascending</option><option value="desc"{{if $p.Desc}} selected{{end}}>descending</option></select>
+  <button type="submit" class="small">Sort</button>
+</form>
+<div class="table-wrap cards-wrap">
+<table class="servers cards" data-sortable>
+  <caption class="sr-only">Installed servers. Column headers sort the table.</caption>
+  <thead><tr>
+    {{range $p.Columns}}<th scope="col"{{if .Right}} class="right"{{end}}{{with .ARIA}} aria-sort="{{.}}"{{end}}><a class="sort" href="{{.Href}}" data-sort="{{.Key}}"{{if .Num}} data-num{{end}}>{{.Label}}<span class="arrow" aria-hidden="true"></span></a></th>{{end}}
+    <th scope="col"><span class="sr-only">Actions</span></th>
+  </tr></thead>
+  <tbody>
+  {{range $p.Rows}}{{$v := .SortValues}}{{$h := .Health}}
+  <tr data-alias="{{.Server.Alias}}">
+    <td class="card-title" data-label="Server" data-v="{{index $v "server"}}"><div class="cell-stack"><a class="alias" href="/servers/{{.Server.Alias}}">{{if .Server.DisplayName}}{{.Server.DisplayName}}{{else}}{{.Server.Alias}}{{end}}</a><span class="dname mono">{{.Server.Alias}}</span></div></td>
+    <td data-label="Authorization" data-v="{{index $v "kind"}}">{{template "kind-tag" (print .Server.Kind)}}</td>
+    <td data-label="Transport" data-v="{{index $v "transport"}}"><span class="tag">{{.Server.Transport}}</span></td>
+    <td data-label="State" data-v="{{index $v "state"}}">{{if .Server.Enabled}}<span class="pill st-enabled">enabled</span>{{else}}<span class="pill hollow st-disabled">disabled</span>{{end}}</td>
+    <td data-label="Temporary access" data-v="{{index $v "temporary_access"}}">{{if .Server.TemporaryAccessAllowed}}<span class="pill st-enabled">allowed</span>{{else}}<span class="pill hollow st-disabled">assignment only</span>{{end}}</td>
+    <td data-label="Companion signing" data-v="{{index $v "companion"}}">{{template "companion-cell" .}}</td>
+    <td data-label="Health" data-v="{{index $v "health"}}">{{template "health-pill" $h}}</td>
+    <td data-label="Tools" class="num" data-v="{{index $v "tools"}}">{{if $h.ToolsKnown}}{{$h.ToolCount}}{{else}}<span class="muted" title="Not listed through Ilekun yet">—</span>{{end}}</td>
+    <td data-label="Last checked" class="num" data-v="{{index $v "checked"}}">{{if $h.CheckedAt.IsZero}}<span class="muted">never checked</span>{{else}}{{template "when" $h.CheckedAt}}{{end}}</td>
+    <td class="actions">
+      <form method="post" action="/servers/{{.Server.Alias}}/{{if .Server.Enabled}}disable{{else}}enable{{end}}">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        <button type="submit" class="small" aria-label="{{if .Server.Enabled}}Disable{{else}}Enable{{end}} {{.Server.Alias}}">{{if .Server.Enabled}}Disable{{else}}Enable{{end}}</button>
+      </form>
+    </td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{end}}
+{{end}}

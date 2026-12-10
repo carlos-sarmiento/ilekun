@@ -1,0 +1,67 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head">
+  <div>
+    <h1>Assignments</h1>
+  </div>
+</div>
+{{if $d.AgentError}}<p class="flash warn" role="alert"><strong>Nebartva's agent list could not be read.</strong> {{$d.AgentError}} Agents are missing from the matrix, and anything that would assign a server to an agent is refused until Nebartva can be reached. Assigning token principals still works.</p>{{end}}
+{{if $d.Columns}}
+<form class="matrix-filter" method="get" action="/assignments" aria-label="Filter identities" data-matrix-filter>
+  <div class="field">
+    <span class="field-label" id="picker-label">Identities</span>
+    <details class="picker" data-picker>
+      <summary class="picker-button" aria-labelledby="picker-label picker-summary"><span id="picker-summary" data-picker-summary>{{$d.PickedLabel}}</span></summary>
+      <div class="picker-panel" role="group" aria-labelledby="picker-label">
+        <div class="picker-actions"><button type="button" class="small" data-pick-all>Select all</button><button type="button" class="small" data-pick-none>Clear</button></div>
+        <ul class="picker-list">
+        {{range $d.Columns}}
+          <li class="{{if .Profile}}is-profile{{end}}"><label><input type="checkbox" name="id" value="{{.PrincipalID}}"{{if index $d.Picked .PrincipalID}} checked{{end}} data-kind="{{.Kind}}" data-profile="{{if .Profile}}1{{end}}"><span class="mono">{{if .Profile}}@ {{.Profile}}{{else}}{{.PrincipalID}}{{end}}</span>{{if not .Profile}} {{template "principal-tag" .Kind}}{{end}}</label></li>
+        {{end}}
+        </ul>
+        <div class="picker-foot"><button type="submit" class="small filter-apply">Apply</button></div>
+      </div>
+    </details>
+  </div>
+  <button type="submit" class="filter-apply">Filter</button>
+  <span class="filter-count" aria-live="polite" data-filter-count>{{if eq $d.Shown (len $d.Columns)}}{{len $d.Columns}} identities{{else}}{{$d.Shown}} of {{len $d.Columns}} identities{{end}}</span>
+  <a class="filter-clear" href="/assignments" data-filter-clear{{if eq $d.Back ""}} hidden{{end}}>Clear filter</a>
+</form>
+<div class="empty filter-empty" data-filter-empty{{if $d.Shown}} hidden{{end}}><strong>No identity matches.</strong><a href="/assignments">Clear the filter</a> to see every identity.</div>
+<div class="table-wrap matrix-wrap"{{if not $d.Shown}} hidden{{end}} data-matrix-wrap>
+<table class="matrix">
+  <caption class="sr-only">Servers by identity. Each button assigns or unassigns one server to one identity. The nebartva row is locked: every identity has it.</caption>
+  <thead><tr>
+    <th scope="col" class="row-col">Server</th>
+    {{range $d.Columns}}
+    <th scope="col" class="col{{if .Profile}} profile{{end}}{{if .GroupStart}} group-start{{end}}" data-principal="{{.PrincipalID}}" data-owner="{{.Principal}}" data-kind="{{.Kind}}" data-profile="{{if .Profile}}1{{end}}" data-note="{{.Note}}"{{if .Hidden}} hidden{{end}}><a class="col-id" href="/principals#p-{{.Principal}}{{with .Profile}}~{{.}}{{end}}" title="{{.PrincipalID}} ({{if .Profile}}profile of {{.Principal}}{{else if eq .Kind "token"}}token principal{{else}}agent{{end}}{{with .Note}}: {{.}}{{end}})">{{breakable .PrincipalID}}</a></th>
+    {{end}}
+  </tr></thead>
+  <tbody>
+  {{range $d.Rows}}{{$alias := .Alias}}
+  <tr{{if .Disabled}} class="off"{{else if .Locked}} class="locked" data-locked{{end}}>
+    <th scope="row"><div class="row-head">{{if .Builtin}}<span class="alias">{{if .DisplayName}}{{.DisplayName}}{{else}}{{.Alias}}{{end}}</span>{{else}}<a class="alias" href="/servers/{{.Alias}}">{{if .DisplayName}}{{.DisplayName}}{{else}}{{.Alias}}{{end}}</a>{{end}} {{template "kind-tag" .Kind}}{{if .Locked}} <span class="tag lock-tag">always on</span>{{end}}{{if .Disabled}} <span class="pill hollow st-disabled">disabled</span>{{end}}<span class="dname mono">{{.Alias}}</span>{{if .Locked}}<span class="row-note">Every agent, token principal and profile has it. It can't be unassigned.</span>{{end}}</div></th>
+    {{if .Locked}}{{range .Cells}}
+    <td class="cell locked{{if .GroupStart}} group-start{{end}}" data-principal="{{.PrincipalID}}"{{if .Hidden}} hidden{{end}}>
+      <span class="lock{{if .Assigned}} on{{end}}" role="img" aria-label="{{.PrincipalID}} × {{$alias}}: {{if .Assigned}}always on{{else}}not available{{end}}" title="{{$alias}} is always on for {{.PrincipalID}} and can't be unassigned"></span>
+    </td>
+    {{end}}{{else}}{{range .Cells}}
+    <td class="cell{{if .GroupStart}} group-start{{end}}" data-principal="{{.PrincipalID}}"{{if .Hidden}} hidden{{end}}>
+      <form method="post" action="/assignments" data-toggle>
+        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        <input type="hidden" name="principal" value="{{.PrincipalID}}"><input type="hidden" name="server" value="{{$alias}}">
+        <input type="hidden" name="assign" value="{{if .Assigned}}0{{else}}1{{end}}">
+        <input type="hidden" name="back" value="{{$d.Back}}" data-keep>
+        <button type="submit" class="toggle{{if .Assigned}} on{{end}}" aria-pressed="{{if .Assigned}}true{{else}}false{{end}}" aria-label="{{.PrincipalID}} × {{$alias}}" title="{{if .Assigned}}Unassign{{else}}Assign{{end}} {{$alias}} {{if .Assigned}}from{{else}}to{{end}} {{.PrincipalID}}"></button>
+      </form>
+    </td>
+    {{end}}{{end}}
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<div class="empty"><strong>No principals yet.</strong>Create a token principal, or register an agent in Nebartva, then assign servers here.</div>
+{{end}}
+{{end}}

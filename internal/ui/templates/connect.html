@@ -1,0 +1,16 @@
+{{define "content"}}
+{{$c := .Data}}
+<div class="page-head"><div><h1>Connect {{$c.Key}}</h1><p class="sub">The commands that add {{if $c.Profile}}this profile{{else}}this principal{{end}} to Claude Code and Codex.</p></div></div>
+<section class="panel">
+  {{if not $c.HasToken}}<p class="flash warn" role="alert"><strong>{{$c.PrincipalID}} has no token.</strong> Issue one on the <a href="/principals#p-{{$c.PrincipalID}}">Principals</a> page before these commands can work.</p>{{end}}
+  <dl class="facts">
+    <dt>Principal ID</dt><dd class="mono">{{$c.PrincipalID}}</dd>
+    {{if $c.Profile}}<dt>Profile</dt><dd class="mono">{{$c.Profile}}</dd>{{end}}
+    <dt>MCP URL</dt><dd class="mono">{{$c.Commands.URL}}</dd>
+    {{if $c.TokenID}}<dt>Token ID</dt><dd class="mono">{{$c.TokenID}}</dd>{{end}}
+  </dl>
+  <p class="lead">Ilekun keeps only the hash of {{$c.PrincipalID}}'s token, so it can't show the token again. These commands read it from <code>ILEKUN_TOKEN</code>: set that to the token you saved when it was issued. {{if $c.Profile}}A profile uses its principal's token. {{end}}If the token is lost, rotate it on the <a href="/principals#p-{{$c.PrincipalID}}">Principals</a> page; that stops the old one.</p>
+  {{template "connect-commands" $c.Commands}}
+  <p><a class="button" href="/principals{{if $c.Profile}}#profiles{{end}}">Back to principals</a></p>
+</section>
+{{end}}

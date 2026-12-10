@@ -1,0 +1,18 @@
+{{define "content"}}
+{{$t := .Data}}
+<div class="page-head"><div><h1>{{if $t.Rotated}}New token{{else}}Token principal created{{end}}</h1></div></div>
+<section class="panel">
+  <p class="flash warn" role="alert"><strong>Copy this token now.</strong> It is shown only once and Ilekun stores only its hash.</p>
+  <dl class="facts">
+    <dt>Principal ID</dt><dd class="mono">{{$t.PrincipalID}}</dd>
+    <dt>Token ID</dt><dd class="mono">{{$t.TokenID}}</dd>
+  </dl>
+  <div class="secret">
+    <code id="token">{{$t.Token}}</code>
+    <button type="button" data-copy="token">Copy</button>
+  </div>
+  {{template "connect-commands" $t.Commands}}
+  <p class="muted">The principal sees nothing until servers are assigned on the <a href="/assignments">Assignments</a> page. It gets the built-in <code>nebartva</code> grant tools automatically.</p>
+  <p><a class="button" href="/principals">Done</a></p>
+</section>
+{{end}}

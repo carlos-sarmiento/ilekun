@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf-token" content="{{.CSRF}}">
+<title>{{.Title}} · Ilekun</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body{{if eq .Nav "assignments"}} class="assignments-page"{{end}}>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="/servers"><span class="mark" aria-hidden="true"></span>Ilekun</a>
+    <nav aria-label="Main">
+      <a href="/servers"{{if eq .Nav "servers"}} aria-current="page"{{end}}>Servers</a>
+      <a href="/principals"{{if eq .Nav "principals"}} aria-current="page"{{end}}>Principals</a>
+      <a href="/assignments"{{if eq .Nav "assignments"}} aria-current="page"{{end}}>Assignments</a>
+      <a href="/activity"{{if eq .Nav "activity"}} aria-current="page"{{end}}>Activity</a>
+      <a href="/status"{{if eq .Nav "status"}} aria-current="page"{{end}}>Status</a>
+    </nav>
+    <span class="who" title="Signed-in operator {{.Principal}}">{{.Operator}}</span>
+  </div>
+</header>
+<main>
+{{if .Flash}}<p class="flash ok" role="status">{{.Flash}}</p>{{end}}
+{{if .Error}}<p class="flash err" role="alert">{{.Error}}</p>{{end}}
+{{template "content" .}}
+</main>
+</body>
+</html>

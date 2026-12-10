@@ -1,0 +1,1399 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Ilekun API",
+    "version": "1",
+    "description": "HTTP routes of Ilekun, the MCP gateway: the MCP endpoints, Nebartva's callbacks, the health probe, this document, and the operator UI behind the auth gateway."
+  },
+  "paths": {
+    "/mcp": {
+      "post": {
+        "operationId": "postMcp",
+        "summary": "MCP request",
+        "security": [
+          {
+            "nebartvaAttestation": []
+          },
+          {
+            "principalToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "JSON-RPC response or event stream.",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "202": {
+            "description": "Notification or response accepted."
+          },
+          "401": {
+            "description": "Missing or invalid credentials.",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "404": {
+            "description": "Unknown profile.",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getMcp",
+        "summary": "Legacy MCP session stream",
+        "security": [
+          {
+            "nebartvaAttestation": []
+          },
+          {
+            "principalToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server-sent event stream.",
+            "content": {
+              "text/event-stream": {}
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials.",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteMcp",
+        "summary": "End a legacy MCP session",
+        "security": [
+          {
+            "nebartvaAttestation": []
+          },
+          {
+            "principalToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Session ended."
+          },
+          "401": {
+            "description": "Missing or invalid credentials.",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/mcp/p/{profile}": {
+      "post": {
+        "operationId": "postMcpProfile",
+        "summary": "MCP request for a profile",
+        "security": [
+          {
+            "nebartvaAttestation": []
+          },
+          {
+            "principalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "profile",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "JSON-RPC response or event stream.",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "202": {
+            "description": "Notification or response accepted."
+          },
+          "401": {
+            "description": "Missing or invalid credentials.",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "404": {
+            "description": "Unknown profile.",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getMcpProfile",
+        "summary": "Legacy MCP session stream for a profile",
+        "security": [
+          {
+            "nebartvaAttestation": []
+          },
+          {
+            "principalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "profile",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server-sent event stream.",
+            "content": {
+              "text/event-stream": {}
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials.",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteMcpProfile",
+        "summary": "End a legacy MCP session for a profile",
+        "security": [
+          {
+            "nebartvaAttestation": []
+          },
+          {
+            "principalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "profile",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Session ended."
+          },
+          "401": {
+            "description": "Missing or invalid credentials.",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/.well-known/nebartva/validate": {
+      "post": {
+        "operationId": "nebartvaValidate",
+        "summary": "Nebartva capability validation callback",
+        "security": [
+          {
+            "nebartvaCallback": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Validation result.",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "Missing or invalid validation credential."
+          },
+          "503": {
+            "description": "Nebartva is not configured.",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/.well-known/nebartva/revocations": {
+      "post": {
+        "operationId": "nebartvaRevocations",
+        "summary": "Nebartva grant revocation push; acknowledged only",
+        "security": [
+          {
+            "nebartvaCallback": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {}
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Revocation acknowledged."
+          },
+          "401": {
+            "description": "Missing or invalid validation credential."
+          },
+          "503": {
+            "description": "Nebartva is not configured.",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/healthz": {
+      "get": {
+        "operationId": "getHealthz",
+        "summary": "Health probe",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Serving.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/.well-known/openapi.json": {
+      "get": {
+        "operationId": "getOpenAPI",
+        "summary": "This OpenAPI document",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OpenAPI document.",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/": {
+      "get": {
+        "operationId": "getRoot",
+        "summary": "Redirect to the servers page",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Redirect to /servers."
+          }
+        }
+      }
+    },
+    "/static/{path}": {
+      "get": {
+        "operationId": "getStatic",
+        "summary": "Operator UI static asset",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Asset."
+          },
+          "404": {
+            "description": "No such asset."
+          }
+        }
+      }
+    },
+    "/servers": {
+      "get": {
+        "operationId": "listServers",
+        "summary": "Servers page",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page.",
+            "content": {
+              "text/html": {}
+            }
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Operator is not in an allowed group."
+          }
+        }
+      },
+      "post": {
+        "operationId": "createServer",
+        "summary": "Create a server",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {}
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Done; redirects to the updated page."
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Not allowed, or CSRF or origin check failed."
+          }
+        }
+      }
+    },
+    "/servers/_new": {
+      "get": {
+        "operationId": "newServer",
+        "summary": "New server form",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page.",
+            "content": {
+              "text/html": {}
+            }
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Operator is not in an allowed group."
+          }
+        }
+      }
+    },
+    "/servers/{alias}": {
+      "get": {
+        "operationId": "showServer",
+        "summary": "Server page",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "alias",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page.",
+            "content": {
+              "text/html": {}
+            }
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Operator is not in an allowed group."
+          },
+          "404": {
+            "description": "Unknown server."
+          }
+        }
+      },
+      "post": {
+        "operationId": "updateServer",
+        "summary": "Update a server",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "alias",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {}
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Done; redirects to the updated page."
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Not allowed, or CSRF or origin check failed."
+          }
+        }
+      }
+    },
+    "/servers/{alias}/enable": {
+      "post": {
+        "operationId": "enableServer",
+        "summary": "Enable a server",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "alias",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {}
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Done; redirects to the updated page."
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Not allowed, or CSRF or origin check failed."
+          }
+        }
+      }
+    },
+    "/servers/{alias}/disable": {
+      "post": {
+        "operationId": "disableServer",
+        "summary": "Disable a server",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "alias",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {}
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Done; redirects to the updated page."
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Not allowed, or CSRF or origin check failed."
+          }
+        }
+      }
+    },
+    "/servers/{alias}/delete": {
+      "post": {
+        "operationId": "deleteServer",
+        "summary": "Delete a server",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "alias",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {}
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Done; redirects to the updated page."
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Not allowed, or CSRF or origin check failed."
+          }
+        }
+      }
+    },
+    "/servers/{alias}/check": {
+      "post": {
+        "operationId": "checkServer",
+        "summary": "Check a server's connection",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "alias",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {}
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Done; redirects to the updated page."
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Not allowed, or CSRF or origin check failed."
+          }
+        }
+      }
+    },
+    "/servers/{alias}/credentials/set": {
+      "post": {
+        "operationId": "setCredential",
+        "summary": "Set a server credential",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "alias",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {}
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Done; redirects to the updated page."
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Not allowed, or CSRF or origin check failed."
+          }
+        }
+      }
+    },
+    "/servers/{alias}/credentials/clear": {
+      "post": {
+        "operationId": "clearCredential",
+        "summary": "Clear a server credential",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "alias",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {}
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Done; redirects to the updated page."
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Not allowed, or CSRF or origin check failed."
+          }
+        }
+      }
+    },
+    "/credentials": {
+      "get": {
+        "operationId": "getCredentials",
+        "summary": "Old credentials page; redirects to /servers",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "responses": {
+          "301": {
+            "description": "Redirect to /servers."
+          }
+        }
+      }
+    },
+    "/principals": {
+      "get": {
+        "operationId": "listPrincipals",
+        "summary": "Principals page",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page.",
+            "content": {
+              "text/html": {}
+            }
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Operator is not in an allowed group."
+          }
+        }
+      },
+      "post": {
+        "operationId": "createPrincipal",
+        "summary": "Create a token principal",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {}
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Done; redirects to the updated page."
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Not allowed, or CSRF or origin check failed."
+          },
+          "200": {
+            "description": "Page showing the new token once.",
+            "content": {
+              "text/html": {}
+            }
+          }
+        }
+      }
+    },
+    "/principals/{name}/connect": {
+      "get": {
+        "operationId": "showConnect",
+        "summary": "Claude Code and Codex commands for a token principal, without issuing a token",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page.",
+            "content": {
+              "text/html": {}
+            }
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Operator is not in an allowed group."
+          },
+          "404": {
+            "description": "Unknown token principal."
+          }
+        }
+      }
+    },
+    "/principals/{name}/rotate": {
+      "post": {
+        "operationId": "rotateToken",
+        "summary": "Rotate a principal's token",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {}
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Done; redirects to the updated page."
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Not allowed, or CSRF or origin check failed."
+          },
+          "200": {
+            "description": "Page showing the new token once.",
+            "content": {
+              "text/html": {}
+            }
+          }
+        }
+      }
+    },
+    "/principals/{name}/revoke": {
+      "post": {
+        "operationId": "revokePrincipal",
+        "summary": "Revoke a principal's token",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {}
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Done; redirects to the updated page."
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Not allowed, or CSRF or origin check failed."
+          }
+        }
+      }
+    },
+    "/principals/{name}/enable": {
+      "post": {
+        "operationId": "enablePrincipal",
+        "summary": "Enable a principal",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {}
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Done; redirects to the updated page."
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Not allowed, or CSRF or origin check failed."
+          }
+        }
+      }
+    },
+    "/principals/{name}/disable": {
+      "post": {
+        "operationId": "disablePrincipal",
+        "summary": "Disable a principal",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {}
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Done; redirects to the updated page."
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Not allowed, or CSRF or origin check failed."
+          }
+        }
+      }
+    },
+    "/principals/{name}/delete": {
+      "post": {
+        "operationId": "deletePrincipal",
+        "summary": "Delete a token principal with its tokens, profiles, assignments and sessions",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {}
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Done; redirects to the updated page."
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Not allowed, or CSRF or origin check failed."
+          },
+          "404": {
+            "description": "No such principal."
+          }
+        }
+      }
+    },
+    "/agents/{id}/delete": {
+      "post": {
+        "operationId": "deleteAgent",
+        "summary": "Delete a Nebartva agent with its profiles, assignments and sessions",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {}
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Done; redirects to the updated page."
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Not allowed, or CSRF or origin check failed."
+          },
+          "404": {
+            "description": "No such agent."
+          }
+        }
+      }
+    },
+    "/profiles": {
+      "post": {
+        "operationId": "addProfile",
+        "summary": "Add a profile",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {}
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Done; redirects to the updated page."
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Not allowed, or CSRF or origin check failed."
+          }
+        }
+      }
+    },
+    "/profiles/{principal}/{name}/connect": {
+      "get": {
+        "operationId": "showProfileConnect",
+        "summary": "Claude Code and Codex commands for a token principal's profile, without issuing a token",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "principal",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page.",
+            "content": {
+              "text/html": {}
+            }
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Operator is not in an allowed group."
+          },
+          "404": {
+            "description": "Unknown token principal or profile."
+          }
+        }
+      }
+    },
+    "/profiles/{principal}/{name}/delete": {
+      "post": {
+        "operationId": "removeProfile",
+        "summary": "Remove a profile",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "principal",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {}
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Done; redirects to the updated page."
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Not allowed, or CSRF or origin check failed."
+          }
+        }
+      }
+    },
+    "/assignments": {
+      "get": {
+        "operationId": "listAssignments",
+        "summary": "Assignments page",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page.",
+            "content": {
+              "text/html": {}
+            }
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Operator is not in an allowed group."
+          }
+        }
+      },
+      "post": {
+        "operationId": "toggleAssignment",
+        "summary": "Change an assignment",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {}
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Done; redirects to the updated page."
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Not allowed, or CSRF or origin check failed."
+          }
+        }
+      }
+    },
+    "/api/assignments": {
+      "post": {
+        "operationId": "apiAssignment",
+        "summary": "Change an assignment (JSON)",
+        "description": "Mutating requests need the CSRF token in the X-CSRF-Token header.",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Assignment applied.",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "description": "Invalid JSON body.",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Not allowed, or CSRF or origin check failed."
+          },
+          "404": {
+            "description": "Unknown principal or server.",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "415": {
+            "description": "Expected application/json.",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/activity": {
+      "get": {
+        "operationId": "listActivity",
+        "summary": "Activity page",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page.",
+            "content": {
+              "text/html": {}
+            }
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Operator is not in an allowed group."
+          }
+        }
+      }
+    },
+    "/status": {
+      "get": {
+        "operationId": "getStatus",
+        "summary": "Status page",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page.",
+            "content": {
+              "text/html": {}
+            }
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Operator is not in an allowed group."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "nebartvaAttestation": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Nebartva-Request",
+        "description": "Nebartva agent request attestation."
+      },
+      "principalToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Token principal credential (ilk_...)."
+      },
+      "nebartvaCallback": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Nebartva validation callback credential."
+      },
+      "operatorSession": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Auth-Subject",
+        "description": "Human operator identity set by the auth gateway; writes also need a same-origin CSRF token."
+      }
+    }
+  }
+}

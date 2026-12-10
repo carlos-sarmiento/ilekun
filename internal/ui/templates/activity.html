@@ -1,0 +1,51 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head">
+  <div>
+    <h1>Activity</h1>
+    <p class="sub">Every tool call, prompt and resource read that went through Ilekun: who made it, which server answered, whether it worked, and how long it took. Arguments and results are never recorded.</p>
+  </div>
+</div>
+<div class="stats" aria-label="Last 24 hours">
+  <div class="stat"><b>{{$d.Day.Total}}</b><span>calls in the last 24 h</span></div>
+  <div class="stat{{if $d.Day.OK}} good{{end}}"><b>{{$d.Day.OK}}</b><span>succeeded</span></div>
+  <div class="stat{{if $d.Day.Error}} bad{{end}}"><b>{{$d.Day.Error}}</b><span>failed</span></div>
+  <div class="stat{{if $d.Day.Denied}} warn{{end}}"><b>{{$d.Day.Denied}}</b><span>denied for lack of a grant</span></div>
+</div>
+<form method="get" action="/activity" class="filters" data-autosubmit aria-label="Filter activity">
+  <div class="field"><label for="a-principal">Principal</label>
+    <select id="a-principal" name="principal"><option value="">All principals</option>{{range $d.Principals}}<option value="{{.}}"{{if eq . $d.Principal}} selected{{end}}>{{.}}</option>{{end}}</select></div>
+  <div class="field"><label for="a-server">Server</label>
+    <select id="a-server" name="server"><option value="">All servers</option>{{range $d.Servers}}<option value="{{.}}"{{if eq . $d.Server}} selected{{end}}>{{.}}</option>{{end}}</select></div>
+  <fieldset class="bare field"><legend>Outcome</legend>
+    <div class="seg">
+      <label><input type="radio" name="outcome" value=""{{if not $d.Outcome}} checked{{end}}>All</label>
+      {{range $d.Outcomes}}<label><input type="radio" name="outcome" value="{{.}}"{{if eq . $d.Outcome}} checked{{end}}>{{.}}</label>{{end}}
+    </div>
+  </fieldset>
+  <div class="field"><button type="submit" data-nojs>Apply</button>{{if $d.Filtered}} <a class="button" href="/activity">Clear filters</a>{{end}}</div>
+</form>
+{{if $d.Records}}
+<div class="table-wrap cards-wrap">
+<table class="cards activity">
+  <caption class="sr-only">Recent calls, newest first.</caption>
+  <thead><tr><th scope="col">When</th><th scope="col">Principal</th><th scope="col">Server</th><th scope="col">Call</th><th scope="col">Outcome</th><th scope="col" class="num">Latency</th></tr></thead>
+  <tbody>{{range $d.Records}}
+  <tr>
+    <td class="card-title" data-label="When">{{template "when" .At}}</td>
+    <td data-label="Principal"><span><a class="mono" href="/activity?principal={{.PrincipalID}}">{{.PrincipalID}}</a>{{with .Profile}} <span class="profile-of" title="Called on the profile's path, /mcp/p/{{.}}"><span class="at">@</span> <span class="mono">{{.}}</span></span>{{end}} {{template "principal-tag" .PrincipalKind}}</span></td>
+    <td data-label="Server"><a class="alias" href="/activity?server={{.Alias}}">{{.Alias}}</a></td>
+    <td data-label="Call"><span class="call"><span class="tool-name">{{truncate 80 .Name}}</span><span class="what">{{.Call}}</span></span></td>
+    <td data-label="Outcome">{{if eq .Outcome "ok"}}<span class="pill o-ok">ok</span>{{else if eq .Outcome "denied"}}<span class="pill solid o-denied">denied</span>{{else}}<span class="pill solid o-error">{{.Outcome}}</span>{{end}}</td>
+    <td data-label="Latency" class="num">{{latency .Latency}}</td>
+  </tr>
+  {{end}}</tbody>
+</table>
+</div>
+<p class="foot-note">The newest {{$d.Limit}} matching calls. Calls are kept for 30 days.{{if $d.Dropped}} {{$d.Dropped}} records were dropped since Ilekun started because the write queue was full.{{end}}</p>
+{{else if $d.Filtered}}
+<div class="empty"><strong>No calls match these filters.</strong><a href="/activity">Clear the filters</a> to see every call.</div>
+{{else}}
+<div class="empty"><strong>No calls yet.</strong>Calls appear here once agents or token clients use Ilekun's <code>/mcp</code> endpoint, or a profile's, with servers assigned to them.</div>
+{{end}}
+{{end}}

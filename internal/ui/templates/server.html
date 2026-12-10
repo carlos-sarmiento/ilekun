@@ -1,0 +1,302 @@
+{{define "content"}}
+{{$p := .Data}}{{$f := $p.Form}}
+{{if $f.IsNew}}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/servers">Servers</a> / Add server</nav>
+<div class="page-head">
+  <div>
+    <h1>Add server</h1>
+    <p class="sub">Install an upstream MCP server. Nothing is exposed until you assign it to principals.</p>
+  </div>
+</div>
+<section class="panel" aria-labelledby="def-h"><h2 id="def-h" class="sr-only">Definition</h2>{{template "definition" .}}</section>
+{{else}}{{with $p.Server}}{{$h := $p.Health}}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/servers">Servers</a> / <span class="mono">{{.Alias}}</span></nav>
+<div class="page-head">
+  <div>
+    <h1><span class="mono">{{.Alias}}</span></h1>
+    {{with .DisplayName}}<p class="sub">{{.}}</p>{{end}}
+    <div class="chips">
+      {{template "kind-tag" (print .Kind)}}
+      <span class="tag">{{.Transport}}</span>
+      {{if .Enabled}}<span class="pill st-enabled">enabled</span>{{else}}<span class="pill hollow st-disabled">disabled</span>{{end}}
+      {{template "health-pill" $h}}
+    </div>
+    <p class="sub">{{kindHelp (print .Kind)}}</p>
+  </div>
+  <div class="head-actions">
+    {{if .Enabled}}
+    <form method="post" action="/servers/{{.Alias}}/check">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <button type="submit" class="primary" data-busy="Checking…">Check now</button>
+    </form>
+    {{end}}
+    <form method="post" action="/servers/{{.Alias}}/{{if .Enabled}}disable{{else}}enable{{end}}">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="back" value="server">
+      <button type="submit">{{if .Enabled}}Disable{{else}}Enable{{end}}</button>
+    </form>
+    <form method="post" action="/servers/{{.Alias}}/delete" data-confirm="Remove server {{.Alias}}, its credentials and its assignments?">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <button type="submit" class="danger">Remove</button>
+    </form>
+  </div>
+</div>
+
+<section class="panel" id="health" aria-labelledby="health-h">
+  <div class="panel-head"><h2 id="health-h">Health</h2></div>
+  <p class="health-line">{{template "health-pill" $h}} <span>{{$h.Detail}}</span></p>
+  {{if $h.ExcludedTools}}
+  <div class="flash warn">
+    <strong>Ilekun left {{len $h.ExcludedTools}} invalid {{if eq (len $h.ExcludedTools) 1}}tool{{else}}tools{{end}} out of this listing.</strong>
+    A strict MCP client rejects the entire aggregated tool list when one definition is invalid, so Ilekun serves none of these tools rather than hide every tool of every server. The upstream has a broken tool to fix.
+    <ul>{{range $h.ExcludedTools}}<li>{{.}}</li>{{end}}</ul>
+  </div>
+  {{end}}
+  <dl class="facts">
+    <dt>Last checked</dt><dd>{{template "when" $h.CheckedAt}}{{if eq .Kind "nebartva"}} <span class="muted">· {{with $p.Gateway}}listing as <span class="mono">{{.}}</span>, Ilekun's discovery identity, every 30 minutes{{else}}an unauthenticated request; Nebartva servers refuse it when they are up{{end}}</span>{{end}}</dd>
+    <dt>Connection</dt><dd>{{if $h.Connected}}live{{else}}none open{{end}}</dd>
+    <dt>Protocol</dt><dd>{{if $h.Generation}}<span class="mono">{{$h.Generation}}</span>{{else}}<span class="muted">not detected yet</span>{{end}} <span class="muted">· configured <span class="mono">{{.Generation}}</span></span></dd>
+    <dt>Tools</dt><dd>{{if $h.ToolsKnown}}{{$h.ToolCount}} <span class="muted">· listed {{template "when" $h.ListedAt}}{{with $h.ListedFor}} for <span class="mono">{{.}}</span>{{else}}{{if and (eq .Kind "nebartva") $p.Gateway}} by Ilekun as <span class="mono">{{$p.Gateway}}</span>{{end}}{{end}}</span>{{else if eq .Kind "nebartva"}}<span class="muted">not listed through Ilekun yet</span>{{else}}<span class="muted">not listed yet</span>{{end}}</dd>
+    <dt>Last error</dt><dd>{{if $h.LastError}}<span class="error-text">{{$h.LastError}}</span> <span class="muted">· {{template "when" $h.LastErrAt}}</span>{{else}}<span class="muted">none</span>{{end}}</dd>
+  </dl>
+  {{if $h.StderrTail}}
+  <details class="log-box">
+    <summary>stderr of the stdio process (most recent)</summary>
+    <pre class="log">{{$h.StderrTail}}</pre>
+  </details>
+  {{end}}
+</section>
+
+
+
+{{if eq .Kind "nebartva"}}
+<section class="panel" id="companion" aria-labelledby="companion-h">
+  <div class="panel-head"><h2 id="companion-h">Companion signing</h2>{{with $p.Companion}}<span class="aside">advertised {{template "when" .SeenAt}}</span>{{end}}</div>
+  <p class="lead">Always on. Ilekun signs exactly the HTTP routes this server advertises in its <code>pw.oripoto/companion-http</code> MCP extension, for assigned callers' companion CLIs. Requests are signed for the registration URL's origin and addressed to its Nebartva service; the server still checks every grant.</p>
+  {{with $p.Companion}}
+    {{if .Routes}}
+    <dl class="facts">
+      <dt>Origin</dt><dd><span class="mono">{{.Origin}}</span></dd>
+      <dt>Routes</dt><dd><ul class="route-list">{{range .Routes}}<li><code>{{.}}</code></li>{{end}}</ul></dd>
+    </dl>
+    {{else}}<div class="empty"><strong>The server advertises no companion routes.</strong>Nothing is signed for it outside MCP.</div>{{end}}
+  {{else}}
+  <div class="empty"><strong>Not seen yet.</strong>Ilekun reads the advertisement when it checks the server or a caller first asks it to sign. Use <em>Check now</em> to read it immediately.</div>
+  {{end}}
+</section>
+{{end}}
+
+{{if $p.Credentials}}
+<section class="panel" id="credentials" aria-labelledby="creds-h">
+  <div class="panel-head"><h2 id="creds-h">Credentials</h2></div>
+  <p class="lead">Write-only: values are encrypted at rest and never shown again, here or through MCP. Ilekun sends each one {{if eq .Transport "stdio"}}as an environment variable of the process{{else}}as an HTTP header{{end}}.</p>
+  <ul class="creds">
+  {{range $p.Credentials}}
+    <li id="cred-{{.Name}}">
+      <div><span class="cred-head"><span class="cred-name">{{.Name}}</span>{{if .Set}}<span class="pill c-set">set</span>{{else}}<span class="pill solid c-unset">not set</span>{{end}}</span><span class="cred-meta">sent as <code>{{.Target}}</code>{{if .Set}} · changed {{template "when" .SetAt}}{{end}}</span></div>
+      <div class="cred-actions">
+        <form method="post" action="/servers/{{$p.Server.Alias}}/credentials/set" class="inline">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="name" value="{{.Name}}">
+          <input type="password" name="value" required autocomplete="off" aria-label="New value for {{.Name}}" placeholder="{{if .Set}}Replace value{{else}}Value{{end}}">
+          <button type="submit" class="small">Set</button>
+        </form>
+        {{if .Set}}
+        <form method="post" action="/servers/{{$p.Server.Alias}}/credentials/clear" class="inline" data-confirm="Clear credential {{.Name}} of {{$p.Server.Alias}}?">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="name" value="{{.Name}}">
+          <button type="submit" class="small danger" aria-label="Clear {{.Name}}">Clear</button>
+        </form>
+        {{end}}
+      </div>
+    </li>
+  {{end}}
+  </ul>
+</section>
+{{end}}
+
+<section class="panel" id="definition" aria-labelledby="def-h">
+  <div class="panel-head"><h2 id="def-h">Definition</h2></div>
+  {{template "definition" $}}
+</section>
+
+<section class="panel tools-panel" id="tools" aria-labelledby="tools-h">
+<details class="tools-details">
+  <summary class="panel-head">
+    <h2 id="tools-h">Tools</h2>
+    {{with $p.Listing}}<span class="aside">{{len .Tools}} listed {{template "when" .At}}{{if .For}} for <span class="mono">{{.For}}</span>{{else}} by Ilekun{{if and (eq $p.Server.Kind "nebartva") $p.Gateway}} as <span class="mono">{{$p.Gateway}}</span>{{end}}{{end}}</span>{{else}}<span class="aside">not listed</span>{{end}}
+  </summary>
+  {{if eq .Kind "granted"}}<p class="lead" id="grant-rule">A call needs the <code>ilekun.server</code> grant with access <code>read</code> when the tool's <code>readOnlyHint</code> is true, otherwise <code>write</code>.</p>{{end}}
+  {{if $p.Listing}}
+    {{if $p.Listing.Tools}}
+    <div class="table-wrap cards-wrap">
+    <table class="cards tools">
+      <thead><tr><th scope="col">Tool</th><th scope="col">Description</th>{{if eq .Kind "granted"}}<th scope="col" class="access">Grant needed</th>{{end}}</tr></thead>
+      <tbody>
+      {{range $p.Listing.Tools}}
+      <tr>
+        <td class="card-title" data-label="Tool"><span class="tool-name">{{.Name}}</span>{{if .ReadOnly}} <span class="ro" title="readOnlyHint is true">read-only</span>{{end}}</td>
+        <td data-label="Description"><span class="tool-desc">{{if .Title}}<strong>{{.Title}}.</strong> {{end}}{{truncate 200 .Description}}</span></td>
+        {{if eq $p.Server.Kind "granted"}}
+        <td data-label="Grant needed"><span class="pk access-{{.Access}}">{{.Access}}</span></td>
+        {{end}}
+      </tr>
+      {{end}}
+      </tbody>
+    </table>
+    </div>
+    {{else}}<div class="empty"><strong>The server lists no tools.</strong>It may offer prompts or resources only.</div>{{end}}
+  {{else if and (eq .Kind "nebartva") (eq $h.State "needs_grant")}}
+  <div class="empty"><strong>No tool list: the server wants a grant to list.</strong>It verified <span class="mono">{{$p.Gateway}}</span> but lists its tools only to callers with a grant. Change the server to answer listing to any verified caller; calls still need their grants. Its tools also appear here once an agent or token principal with access lists them through Ilekun.</div>
+  {{else if and (eq .Kind "nebartva") $p.Gateway}}
+  <div class="empty"><strong>No tool list yet.</strong>Ilekun lists a Nebartva-authorized server's tools as <span class="mono">{{$p.Gateway}}</span> when it checks the server; the health above says why it couldn't. They also appear here once an agent or token principal with access lists them through Ilekun.</div>
+  {{else if eq .Kind "nebartva"}}
+  <div class="empty"><strong>No tool list yet.</strong>Nebartva isn't configured, so Ilekun can't list a Nebartva-authorized server on its own. Its tools appear here, with when and for whom, once an agent or token principal with access lists them through Ilekun.</div>
+  {{else if .Enabled}}
+  <div class="empty"><strong>Not listed yet.</strong>Ilekun lists the tools when it checks the server. Use <em>Check now</em> to list them immediately.</div>
+  {{else}}
+  <div class="empty"><strong>Not listed.</strong>Enable the server to check it and list its tools.</div>
+  {{end}}
+</details>
+</section>
+{{end}}{{end}}
+{{end}}
+
+{{define "definition"}}
+{{$f := .Data.Form}}
+<form method="post" action="{{if $f.IsNew}}/servers{{else}}/servers/{{$f.Alias}}{{end}}" class="def">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+
+  <div class="sec">
+    <div class="sec-title"><h3>Server</h3><p>How it is named in Ilekun.</p></div>
+    <div class="fields two">
+      {{if $f.IsNew}}
+      <div class="field">
+        <label for="f-alias">Alias</label>
+        <input id="f-alias" name="alias" value="{{$f.Alias}}" required pattern="[a-z][a-z0-9]{0,15}" maxlength="16" class="mono" autocomplete="off" placeholder="almanac" aria-describedby="f-alias-hint">
+        <p class="hint" id="f-alias-hint">Prefix of its tool names, as <code>alias__tool</code>. Lowercase letters and digits, starting with a letter, up to 16. Can't be changed later.</p>
+      </div>
+      {{end}}
+      <div class="field">
+        <label for="f-name">Display name <span class="opt">optional</span></label>
+        <input id="f-name" name="display_name" value="{{$f.DisplayName}}" maxlength="100" autocomplete="off" placeholder="Almanac knowledge base">
+      </div>
+      <div class="field field-wide">
+        <label for="f-description">Public catalog description</label>
+        <textarea id="f-description" name="description"{{if $f.IsNew}} required{{end}} rows="5" wrap="soft" maxlength="1000" autocomplete="off" placeholder="What this MCP offers; never include secrets">{{$f.Description}}</textarea>
+      </div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <div class="sec-title"><h3>Authorization</h3><p>Who decides whether a call is allowed.</p></div>
+    <fieldset class="bare">
+      <legend class="sr-only">Kind</legend>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="kind" value="nebartva"{{if eq $f.Kind "nebartva"}} checked{{end}}>
+          <span class="choice-title">{{template "kind-tag" "nebartva"}} Nebartva-authorized</span>
+          <span class="choice-text">The server checks every caller with Nebartva. Ilekun passes on the caller's identity and holds no credentials.</span></label>
+        <label class="choice"><input type="radio" name="kind" value="granted"{{if eq $f.Kind "granted"}} checked{{end}}>
+          <span class="choice-title">{{template "kind-tag" "granted"}} Token, with grants</span>
+          <span class="choice-text">Ilekun holds the server's credentials and asks Nebartva for a grant before each call.</span></label>
+        <label class="choice"><input type="radio" name="kind" value="open"{{if eq $f.Kind "open"}} checked{{end}}>
+          <span class="choice-title">{{template "kind-tag" "open"}} Token, open</span>
+          <span class="choice-text">Ilekun holds the server's credentials, if any. Being assigned the server is enough to call it.</span></label>
+      </div>
+    </fieldset>
+  </div>
+
+  <div class="sec">
+    <div class="sec-title"><h3>Allow temporary access</h3><p>Whether principals can request temporary access to this server.</p></div>
+    <fieldset class="bare">
+      <legend class="sr-only">Allow temporary access</legend>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="allow_temporary_access" value="on"{{if $f.AllowTemporaryAccess}} checked{{end}}>
+          <span class="choice-title">Allowed</span>
+          <span class="choice-text">Principals can request temporary access with an approved grant.</span></label>
+        <label class="choice"><input type="radio" name="allow_temporary_access" value="off"{{if not $f.AllowTemporaryAccess}} checked{{end}}>
+          <span class="choice-title">Assignment only</span>
+          <span class="choice-text">Only principals explicitly assigned this server can access it.</span></label>
+      </div>
+    </fieldset>
+  </div>
+
+  <div class="sec">
+    <div class="sec-title"><h3>Connection</h3><p>Where Ilekun reaches the server.</p></div>
+    <div class="fields">
+      <fieldset class="bare field" data-kind="granted open">
+        <legend>Transport</legend>
+        <div class="seg">
+          <label><input type="radio" name="transport" value="http"{{if ne $f.Transport "stdio"}} checked{{end}}>HTTP</label>
+          <label><input type="radio" name="transport" value="stdio"{{if eq $f.Transport "stdio"}} checked{{end}}>stdio command</label>
+        </div>
+      </fieldset>
+      <p class="note" data-kind="nebartva">Nebartva-authorized servers are reached over HTTP, with a fresh attestation for each request.</p>
+      <div class="field url-field">
+        <label for="f-url">URL</label>
+        <input id="f-url" name="url" value="{{$f.URL}}" type="url" class="mono" placeholder="https://almanac.example.com/mcp" autocomplete="off">
+        <p class="hint">The server's MCP endpoint. HTTPS, except loopback.</p>
+      </div>
+      <div class="field" data-kind="nebartva">
+        <label for="f-svc">Nebartva service ID</label>
+        <input id="f-svc" name="nebartva_service" value="{{$f.NebartvaService}}" class="mono" maxlength="64" placeholder="almanac" autocomplete="off">
+        <p class="hint">The ID the server is registered under in Nebartva. Attestations are addressed to it.</p>
+      </div>
+      <div class="field" data-kind="granted open" data-transport="stdio">
+        <label for="f-cmd">Command</label>
+        <textarea id="f-cmd" name="command" rows="3" class="mono" placeholder="npx&#10;-y&#10;@modelcontextprotocol/server-everything" spellcheck="false">{{$f.Command}}</textarea>
+        <p class="hint">One argument per line. Run without a shell, in its own directory under Ilekun's data directory.</p>
+      </div>
+      <div class="field" data-kind="granted open" data-transport="stdio">
+        <label for="f-env">Environment <span class="opt">optional</span></label>
+        <textarea id="f-env" name="env" rows="2" class="mono" placeholder="LOG_LEVEL=info" spellcheck="false">{{$f.Env}}</textarea>
+        <p class="hint">Non-secret <code>NAME=value</code> lines. Put secrets in credentials.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="sec" data-kind="granted open">
+    <div class="sec-title"><h3>Credentials</h3><p>Secrets Ilekun sends to the server.</p></div>
+    <div class="fields">
+      <div class="field">
+        <label for="f-creds">Declared credentials <span class="opt">optional</span></label>
+        <textarea id="f-creds" name="credentials" rows="2" class="mono" placeholder="token=Authorization" spellcheck="false">{{$f.Credentials}}</textarea>
+        <p class="hint" data-transport="http">One per line as <code>name=Header-Name</code>, for example <code>token=Authorization</code>.</p>
+        <p class="hint" data-transport="stdio">One per line as <code>name=ENV_VAR</code>, for example <code>token=API_TOKEN</code>.</p>
+        <p class="hint">Declare names here; set the values on the server's page after saving. Leave empty if the server needs none.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <div class="sec-title"><h3>Protocol and isolation</h3><p>Defaults suit most servers.</p></div>
+    <div class="fields two">
+      <fieldset class="bare field field-wide">
+        <legend>Protocol generation</legend>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="generation" value="auto"{{if eq $f.Generation "auto"}} checked{{end}}>
+            <span class="choice-title">Detect</span>
+            <span class="choice-text">Recommended. Negotiate the protocol with the server.</span></label>
+          <label class="choice"><input type="radio" name="generation" value="2026-07-28"{{if eq $f.Generation "2026-07-28"}} checked{{end}}>
+            <span class="choice-title">2026-07-28</span>
+            <span class="choice-text">Use the 2026-07-28 protocol generation.</span></label>
+          <label class="choice"><input type="radio" name="generation" value="legacy"{{if eq $f.Generation "legacy"}} checked{{end}}>
+            <span class="choice-title">Legacy</span>
+            <span class="choice-text">2025-11-25 and older.</span></label>
+        </div>
+      </fieldset>
+      <div class="field">
+        <label for="f-iso">Connections</label>
+        <select id="f-iso" name="isolation">
+          <option value="shared" data-kind="granted open"{{if eq $f.Isolation "shared"}} selected{{end}}>Shared by all principals</option>
+          <option value="per_principal"{{if eq $f.Isolation "per_principal"}} selected{{end}}>One per principal</option>
+          <option value="per_profile" data-kind="nebartva"{{if eq $f.Isolation "per_profile"}} selected{{end}}>One per profile</option>
+        </select>
+        <p class="hint">One per principal for servers that keep per-user state. One per profile, Nebartva servers only, gives each profile its own upstream connection at <code>&lt;url&gt;/p/&lt;profile&gt;</code>, so the server can serve that profile's own tools.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="form-foot">
+    {{if $f.IsNew}}<label class="switch"><input type="checkbox" role="switch" name="enabled"{{if $f.Enabled}} checked{{end}}> Enabled</label>{{end}}
+    <button type="submit" class="primary">{{if $f.IsNew}}Add server{{else}}Save changes{{end}}</button>
+  </div>
+</form>
+{{end}}

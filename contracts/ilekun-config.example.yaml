@@ -1,0 +1,46 @@
+# Example Ilekun configuration. Ilekun reads it from /run/ilekun/config.yaml.
+# Unknown fields are rejected.
+
+server:
+  # Listen address. Default 0.0.0.0:8690.
+  bind: 0.0.0.0:8690
+  # Public origin, without a path, written exactly as a browser sends it in
+  # Origin (lowercase, no default port; startup names the spelling to use).
+  # Browser UI writes and MCP requests that carry an Origin must equal it, and
+  # token pages show <public_origin>/mcp. HTTPS except loopback.
+  public_origin: https://ilekun.example.test
+  # Database, generated keys, stdio working directories. Absolute.
+  data_dir: /var/lib/ilekun
+  # HOME and npm/uv caches for stdio children. Default <data_dir>/cache.
+  # cache_dir: /var/lib/ilekun/cache
+
+# Optional. Without this section Ilekun serves open servers and management
+# reads to token principals, and fails closed for everything that needs
+# Nebartva (agent attestations, granted and nebartva servers, management
+# changes).
+nebartva:
+  authority_url: https://nebartva.example.test # authority and service API
+  service_id: ilekun # default ilekun
+  # Optional; without it granted servers deny and relays fail.
+  service_token: <secret>
+  # Optional, only together with service_token; must differ from it.
+  validation_token: <secret>
+  issuer_id: ilekun # default ilekun
+  signer_id: ilekun # default ilekun
+  relay_id: ilekun # default ilekun
+  # Token principal IDs are <agent_id_prefix><name>. Default "ilekun.".
+  agent_id_prefix: ilekun.
+
+# Operator UI identity from the auth gateway.
+browser:
+  # public_origin's host. Required. The request Host is not checked: the
+  # trusted proxy peer below is the boundary.
+  host: ilekun.example.test
+  # OIDC issuer compared exactly with X-Auth-Issuer. Required.
+  issuer: https://id.example.test
+  # Only these socket peers may send X-Auth-* headers or reach /mcp.
+  # Exact addresses, no zone IDs. Required.
+  trusted_proxy_ips: [192.0.2.10] # the reverse proxy's address
+  # Identity provider groups (X-Auth-Groups) allowed to operate Ilekun, matched
+  # exactly. Empty or missing admits nobody.
+  allowed_groups: [admins]

@@ -1,0 +1,113 @@
+{{define "content"}}
+<div class="page-head"><div><h1>Principals</h1><p class="sub">Who can call Ilekun: bearer-token clients it issues tokens to, and Nebartva agents that sign their requests.</p></div></div>
+<section class="panel">
+  <div class="panel-head"><h2>Token principals</h2></div>
+  <p class="lead">Bearer-token clients such as Claude Code and Codex. Each becomes Nebartva agent <code>{{.Data.Prefix}}&lt;name&gt;</code>. Creating one is a manual operator action.</p>
+  <form method="post" action="/principals" class="row">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>Name <span class="hint"><code>[a-z0-9-]</code>, at most {{.Data.MaxName}} characters; <code>gateway</code> is reserved.</span>
+      <input name="name" required pattern="[a-z0-9\-]{1,64}" maxlength="{{.Data.MaxName}}" class="mono" autocomplete="off" placeholder="clover-laptop"></label>
+    <button type="submit" class="primary">Create and show token</button>
+  </form>
+  {{if .Data.Principals}}
+  <div class="table-wrap cards-wrap"><table class="cards">
+    <thead><tr><th scope="col">Principal ID</th><th scope="col">State</th><th scope="col">Token</th><th scope="col">Created</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+    {{range .Data.Principals}}
+    <tr id="p-{{.ID}}">
+      <td class="card-title" data-label="Principal ID"><span class="mono">{{.ID}}</span> {{template "principal-tag" "token"}}</td>
+      <td data-label="State">{{if .Enabled}}<span class="pill st-enabled">enabled</span>{{else}}<span class="pill hollow st-disabled">disabled</span>{{end}}</td>
+      <td data-label="Token">{{with .ActiveToken}}<span><span class="mono">{{.ID}}</span> <span class="muted">issued {{fmtTime .CreatedAt}}</span></span>{{else}}<span class="pill solid c-unset">none</span>{{end}}</td>
+      <td data-label="Created">{{fmtTime .CreatedAt}}</td>
+      <td class="actions">
+        <a class="button small" href="/principals/{{.Name}}/connect" aria-label="Show the Claude Code and Codex commands for {{.ID}}">Connect commands</a>
+        <form method="post" action="/principals/{{.Name}}/rotate" data-confirm="Rotate the token of {{.ID}}? The current token stops working immediately.">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}"><button type="submit" class="small">{{if .ActiveToken}}Rotate{{else}}Issue token{{end}}</button>
+        </form>
+        {{if .ActiveToken}}
+        <form method="post" action="/principals/{{.Name}}/revoke" data-confirm="Revoke the token of {{.ID}}?">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}"><button type="submit" class="small danger">Revoke</button>
+        </form>
+        {{end}}
+        <form method="post" action="/principals/{{.Name}}/{{if .Enabled}}disable{{else}}enable{{end}}">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}"><button type="submit" class="small">{{if .Enabled}}Disable{{else}}Enable{{end}}</button>
+        </form>
+        <form method="post" action="/principals/{{.Name}}/delete" data-confirm="Delete {{.ID}} with its tokens, profiles and assignments? Its clients are refused from then on. This can't be undone.">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}"><button type="submit" class="small danger">Delete</button>
+        </form>
+      </td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p class="empty">No token principals.</p>{{end}}
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Nebartva agents</h2></div>
+  <p class="lead">Agents are registered in Nebartva's operator console, never here: Ilekun reads them from Nebartva, so an ID appears once Nebartva knows it and goes when Nebartva deregisters it. A disabled agent keeps its identity and its place in Ilekun, but Nebartva refuses its calls. Offer them servers on the <a href="/assignments">Assignments</a> page.</p>
+  {{if .Data.Agents.Error}}
+  <p class="flash warn" role="alert"><strong>The agent list could not be read.</strong> {{.Data.Agents.Error}} Until it can be, Ilekun cannot tell which agents exist, so nothing can be created or assigned for an agent.</p>
+  {{else if .Data.Agents.Agents}}
+  <div class="table-wrap cards-wrap"><table class="cards">
+    <thead><tr><th scope="col">Agent ID</th><th scope="col">State</th><th scope="col">In Ilekun</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{{range .Data.Agents.Agents}}
+    <tr id="p-{{.ID}}"><td class="card-title" data-label="Agent ID"><span class="mono">{{breakable .ID}}</span> {{template "principal-tag" "agent"}}</td>
+      <td data-label="State">{{if .Enabled}}<span class="pill st-enabled">enabled</span>{{else}}<span class="pill hollow st-disabled">disabled</span>{{end}}</td>
+      <td data-label="In Ilekun">{{if .State}}<span class="muted">{{.State}}</span>{{else}}<span class="muted">nothing yet</span>{{end}}</td>
+      <td class="actions">{{if .State}}<form method="post" action="/agents/{{.ID}}/delete" data-confirm="Remove {{.ID}} from Ilekun? Its profiles, assignments and sessions in Ilekun are deleted, and its clients are refused from then on. Nothing changes in Nebartva, where the agent stays registered.">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}"><button type="submit" class="small danger">Remove from Ilekun</button></form>{{end}}</td></tr>
+    {{end}}</tbody>
+  </table></div>
+  {{else}}<p class="empty"><strong>No agents are registered in Nebartva.</strong>Register one in Nebartva's operator console and it shows up here on its own.</p>{{end}}
+</section>
+
+{{if .Data.Agents.Strays}}
+<section class="panel">
+  <div class="panel-head"><h2>Agents Nebartva no longer lists</h2></div>
+  <p class="lead">Ilekun still holds profiles, assignments or sessions for these agent IDs, but Nebartva does not register them, so no client can use them: either the agent was deregistered in Nebartva, or it was put on Ilekun's own list before Ilekun started reading agents from Nebartva. Removing them changes nothing in Nebartva.</p>
+  <div class="table-wrap cards-wrap"><table class="cards">
+    <thead><tr><th scope="col">Agent ID</th><th scope="col">In Ilekun</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{{range .Data.Agents.Strays}}
+    <tr id="s-{{.ID}}"><td class="card-title" data-label="Agent ID"><span class="mono">{{breakable .ID}}</span> <span class="pill hollow st-disabled">not in Nebartva</span></td>
+      <td data-label="In Ilekun"><span class="muted">{{.State}}</span></td>
+      <td class="actions"><form method="post" action="/agents/{{.ID}}/delete" data-confirm="Remove {{.ID}} from Ilekun? Its profiles, assignments and sessions in Ilekun are deleted. Nebartva does not list this agent, so there is nothing there to change.">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}"><button type="submit" class="small danger">Remove from Ilekun</button></form></td></tr>
+    {{end}}</tbody>
+  </table></div>
+</section>
+{{end}}
+
+<section class="panel" id="profiles">
+  <div class="panel-head"><h2>Profiles</h2></div>
+  <p class="lead">A profile is a separate set of servers for one principal, for webhook sessions and other runs that share its identity. The client calls <code>{{.Data.ProfileURL}}&lt;profile&gt;</code> instead of <code>/mcp</code>, authenticated exactly as on <code>/mcp</code>. A profile has its own assignments and inherits none of the principal's; give it servers on the <a href="/assignments">Assignments</a> page.</p>
+  {{if or .Data.Agents.IDs .Data.Principals}}
+  <form method="post" action="/profiles" class="row">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>Principal <select name="principal" required class="mono">
+      {{range .Data.Agents.IDs}}<option value="{{.}}">{{.}}</option>{{end}}
+      {{range .Data.Principals}}<option value="{{.ID}}">{{.ID}}</option>{{end}}
+    </select></label>
+    <label>Profile name <span class="hint"><code>[a-z0-9-]</code>, at most 32 characters, starting with a letter or digit.</span>
+      <input name="name" required pattern="[a-z0-9][a-z0-9\-]{0,31}" maxlength="32" class="mono" autocomplete="off" placeholder="nightly-jobs"></label>
+    <label>Note <input name="note" maxlength="200" placeholder="What uses it"></label>
+    <button type="submit">Add profile</button>
+  </form>
+  {{else}}<p class="empty">Create a token principal, or register an agent in Nebartva, first: profiles belong to one of them.</p>{{end}}
+  {{if .Data.Profiles}}
+  <div class="table-wrap cards-wrap"><table class="cards profiles">
+    <thead><tr><th scope="col">Profile</th><th scope="col">MCP URL</th><th scope="col">Note</th><th scope="col">Created</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{{range $i, $p := .Data.Profiles}}
+    <tr id="p-{{$p.PrincipalID}}~{{$p.Name}}">
+      <td class="card-title" data-label="Profile"><span class="profile-id"><span class="mono">{{$p.PrincipalID}}</span> <span class="at">@</span> <span class="mono prof">{{$p.Name}}</span></span> {{template "principal-tag" $p.Kind}} <span class="tag tag-profile">profile</span></td>
+      <td data-label="MCP URL"><span class="url-copy"><code id="profile-url-{{$i}}">{{$p.URL}}</code><button type="button" class="small" data-copy="profile-url-{{$i}}" aria-label="Copy the URL of {{$p.Key}}">Copy</button></span></td>
+      <td data-label="Note">{{$p.Note}}</td>
+      <td data-label="Created">{{fmtTime $p.CreatedAt}}</td>
+      <td class="actions">{{if eq $p.Kind "token"}}<a class="button small" href="/profiles/{{$p.PrincipalID}}/{{$p.Name}}/connect" aria-label="Show the Claude Code and Codex commands for {{$p.Key}}">Connect commands</a>{{end}}<form method="post" action="/profiles/{{$p.PrincipalID}}/{{$p.Name}}/delete" data-confirm="Remove profile {{$p.Key}} and its assignments? Clients using its URL are refused from then on.">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}"><button type="submit" class="small danger">Remove</button></form></td>
+    </tr>
+    {{end}}</tbody>
+  </table></div>
+  {{else}}<p class="empty">No profiles.</p>{{end}}
+</section>
+{{end}}
