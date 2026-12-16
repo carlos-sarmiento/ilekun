@@ -320,13 +320,13 @@ func (rc *reqCtx) legacySubscribe(subscribe bool) (json.RawMessage, *wire.Error)
 	}
 	c, err := e.conn(rc.ctx, ent.server, rc.p.ID, rc.p.Profile)
 	if err != nil {
-		return nil, upstreamErr(err)
+		return nil, upstreamErr(alias, err)
 	}
 	id := "s:" + rc.sess.ID
 	sign := e.callSigner(ent.server, rc.in)
 	if subscribe {
 		if err := e.addSub(rc.ctx, c, up, id, sessionSubscriber{e, rc.sess.ID}, sign); err != nil {
-			return nil, upstreamErr(err)
+			return nil, upstreamErr(alias, err)
 		}
 	} else {
 		e.removeSub(rc.ctx, c, up, id, sign)

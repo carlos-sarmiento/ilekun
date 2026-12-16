@@ -86,6 +86,7 @@ func NormalizeServer(srv core.Server) core.Server {
 	if srv.Command == nil {
 		srv.Command = []string{}
 	}
+	srv.ToolGrants = normalizeToolGrants(srv.ToolGrants)
 	for _, m := range []*map[string]string{&srv.Env, &srv.CredentialHeaders, &srv.CredentialEnv} {
 		if *m == nil {
 			*m = map[string]string{}
@@ -214,6 +215,10 @@ func ValidateServer(srv core.Server) error {
 	if srv.Isolation == IsolationPerProfile && (srv.Kind != core.KindNebartva || srv.Transport != core.TransportHTTP) {
 		add("per_profile isolation is for Nebartva http servers only")
 	}
+	if !srv.ToolGrants.Empty() && srv.Kind != core.KindGranted {
+		add("tool grants are for granted kind servers only")
+	}
+	checkToolGrants(srv.ToolGrants, add)
 	policy := srv.HTTPTransfers
 	if policy.Enabled || policy.Origin != "" || policy.Access != "" {
 		if srv.Kind != core.KindNebartva || srv.Transport != core.TransportHTTP || srv.NebartvaService == "" {
@@ -291,13 +296,101 @@ func origin(raw string) (string, bool) {
 	return scheme + "://" + strings.ToLower(u.Hostname()) + ":" + port, true
 }
 
-// ToolAccess is the access a call of a granted server's tool needs: read
-// for a tool its readOnlyHint marks read-only, write for every other.
-func ToolAccess(readOnly bool) string {
-	if readOnly {
-		return AccessRead
+// ToolAccess is the access a call of a granted server's tool needs: the
+// grant the server's policy assigns it, or else read for a tool its
+// readOnlyHint marks read-only and write for every other.
+func ToolAccess(srv core.Server, tool string, readOnly bool) string {
+	return srv.ToolGrants.For(tool, readOnly)
+}
+
+// Limits of a granted server's grant policy.
+const (
+	maxNamedGrants          = 32
+	maxGrantDescriptionSize = 300
+	maxToolGrantEntries     = 2000
+	maxToolNameSize         = 128
+)
+
+// grantNamePattern is a named grant's name. It is the access value of an
+// ilekun.server capability, so it is short and plain.
+var grantNamePattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
+
+// ValidGrantName reports whether name can name a grant of its own.
+func ValidGrantName(name string) bool {
+	return grantNamePattern.MatchString(name) && !reservedGrantName(name)
+}
+
+// reservedGrantName reports whether name is built in: read, write,
+// closed, or hint.
+func reservedGrantName(name string) bool {
+	switch name {
+	case core.GrantRead, core.GrantWrite, core.GrantClosed, core.UnassignedByHint:
+		return true
 	}
-	return AccessWrite
+	return false
+}
+
+func normalizeToolGrants(g core.ToolGrants) core.ToolGrants {
+	out := core.ToolGrants{Grants: make([]core.NamedGrant, 0, len(g.Grants)), Tools: make(map[string]string, len(g.Tools))}
+	for _, n := range g.Grants {
+		out.Grants = append(out.Grants, core.NamedGrant{Name: strings.TrimSpace(n.Name), Description: strings.TrimSpace(n.Description)})
+	}
+	sort.SliceStable(out.Grants, func(i, j int) bool { return out.Grants[i].Name < out.Grants[j].Name })
+	for tool, name := range g.Tools {
+		out.Tools[tool] = strings.TrimSpace(name)
+	}
+	// "hint" and empty mean the same; store the empty form.
+	if u := strings.TrimSpace(g.Unassigned); u != core.UnassignedByHint {
+		out.Unassigned = u
+	}
+	return out
+}
+
+// checkToolGrants checks a normalized grant policy: named grants have
+// valid, distinct names other than the built-in ones and a description;
+// every tool names read, write, closed or a named grant; and unassigned
+// tools are left to their hints, closed, or need one of those grants. A
+// named grant may have no tools yet.
+func checkToolGrants(g core.ToolGrants, add func(string, ...any)) {
+	if len(g.Grants) > maxNamedGrants {
+		add("at most %d named grants", maxNamedGrants)
+	}
+	seen := map[string]bool{}
+	for _, n := range g.Grants {
+		switch {
+		case reservedGrantName(n.Name):
+			add("grant name %q is built in", n.Name)
+		case !grantNamePattern.MatchString(n.Name):
+			add("grant name %q must match ^[a-z][a-z0-9_-]{0,31}$", n.Name)
+		case seen[n.Name]:
+			add("grant %q is named twice", n.Name)
+		}
+		seen[n.Name] = true
+		if n.Description == "" || !utf8.ValidString(n.Description) || len(n.Description) > maxGrantDescriptionSize || strings.IndexFunc(n.Description, unicode.IsControl) >= 0 {
+			add("grant %q needs a description of at most %d bytes without control characters", n.Name, maxGrantDescriptionSize)
+		}
+	}
+	if len(g.Tools) > maxToolGrantEntries {
+		add("at most %d tool assignments", maxToolGrantEntries)
+	}
+	tools := make([]string, 0, len(g.Tools))
+	for tool := range g.Tools {
+		tools = append(tools, tool)
+	}
+	sort.Strings(tools)
+	for _, tool := range tools {
+		name := g.Tools[tool]
+		if tool == "" || !utf8.ValidString(tool) || len(tool) > maxToolNameSize || strings.IndexFunc(tool, unicode.IsControl) >= 0 {
+			add("tool name %q is invalid", tool)
+			continue
+		}
+		if !g.Assignable(name) {
+			add("tool %q: grant %q is not read, write, closed or a named grant", tool, name)
+		}
+	}
+	if !g.ByHint() && !g.Assignable(g.Unassigned) {
+		add("unassigned tools: %q is not hint, closed, read, write or a named grant", g.Unassigned)
+	}
 }
 
 // CredentialNames lists the credential names a server declares.
@@ -314,7 +407,7 @@ func CredentialNames(srv core.Server) []string {
 	return names
 }
 
-const serverColumns = `id, alias, display_name, kind, transport, url, command, env, credential_headers, credential_env, nebartva_service, generation, isolation, enabled, revision, http_transfers, description, allow_temporary_access`
+const serverColumns = `id, alias, display_name, kind, transport, url, command, env, credential_headers, credential_env, nebartva_service, generation, isolation, enabled, revision, http_transfers, description, allow_temporary_access, tool_grants`
 
 type rowScanner interface{ Scan(...any) error }
 
@@ -324,9 +417,10 @@ func scanServer(row rowScanner) (string, core.Server, error) {
 		srv                                       core.Server
 		kind, transport                           string
 		command, env, headers, credEnv, transfers string
+		toolGrants                                string
 		enabled, allowTemporaryAccess             int
 	)
-	err := row.Scan(&id, &srv.Alias, &srv.DisplayName, &kind, &transport, &srv.URL, &command, &env, &headers, &credEnv, &srv.NebartvaService, &srv.Generation, &srv.Isolation, &enabled, &srv.Revision, &transfers, &srv.Description, &allowTemporaryAccess)
+	err := row.Scan(&id, &srv.Alias, &srv.DisplayName, &kind, &transport, &srv.URL, &command, &env, &headers, &credEnv, &srv.NebartvaService, &srv.Generation, &srv.Isolation, &enabled, &srv.Revision, &transfers, &srv.Description, &allowTemporaryAccess, &toolGrants)
 	if err != nil {
 		return "", srv, err
 	}
@@ -338,7 +432,7 @@ func scanServer(row rowScanner) (string, core.Server, error) {
 	for _, f := range []struct {
 		raw  string
 		into any
-	}{{command, &srv.Command}, {env, &srv.Env}, {headers, &srv.CredentialHeaders}, {credEnv, &srv.CredentialEnv}, {transfers, &srv.HTTPTransfers}} {
+	}{{command, &srv.Command}, {env, &srv.Env}, {headers, &srv.CredentialHeaders}, {credEnv, &srv.CredentialEnv}, {transfers, &srv.HTTPTransfers}, {toolGrants, &srv.ToolGrants}} {
 		if err := json.Unmarshal([]byte(f.raw), f.into); err != nil {
 			return "", srv, fmt.Errorf("store: decode server %s: %w", srv.Alias, err)
 		}
@@ -462,10 +556,10 @@ func (s *Store) CreateServerWithCredentials(ctx context.Context, srv core.Server
 		}
 		srv.Revision = rev
 		_, err = tx.ExecContext(ctx, `INSERT INTO servers (`+serverColumns+`, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			hex.EncodeToString(idBytes), srv.Alias, srv.DisplayName, string(srv.Kind), string(srv.Transport), srv.URL,
 			mustJSON(srv.Command), mustJSON(srv.Env), mustJSON(srv.CredentialHeaders), mustJSON(srv.CredentialEnv),
-			srv.NebartvaService, srv.Generation, srv.Isolation, boolInt(srv.Enabled), srv.Revision, mustJSON(srv.HTTPTransfers), srv.Description, boolInt(srv.TemporaryAccessAllowed()), now, now)
+			srv.NebartvaService, srv.Generation, srv.Isolation, boolInt(srv.Enabled), srv.Revision, mustJSON(srv.HTTPTransfers), srv.Description, boolInt(srv.TemporaryAccessAllowed()), mustJSON(srv.ToolGrants), now, now)
 		if err != nil {
 			return err
 		}
@@ -515,10 +609,10 @@ func (s *Store) writeServer(ctx context.Context, tx *sql.Tx, id string, srv *cor
 	srv.Revision = rev
 	_, err = tx.ExecContext(ctx, `UPDATE servers SET display_name = ?, kind = ?, transport = ?, url = ?, command = ?, env = ?,
 credential_headers = ?, credential_env = ?, nebartva_service = ?, generation = ?, isolation = ?,
-enabled = ?, revision = ?, http_transfers = ?, description = ?, allow_temporary_access = ?, updated_at = ? WHERE id = ?`,
+enabled = ?, revision = ?, http_transfers = ?, description = ?, allow_temporary_access = ?, tool_grants = ?, updated_at = ? WHERE id = ?`,
 		srv.DisplayName, string(srv.Kind), string(srv.Transport), srv.URL, mustJSON(srv.Command), mustJSON(srv.Env),
 		mustJSON(srv.CredentialHeaders), mustJSON(srv.CredentialEnv), srv.NebartvaService, srv.Generation, srv.Isolation,
-		boolInt(srv.Enabled), srv.Revision, mustJSON(srv.HTTPTransfers), srv.Description, boolInt(srv.TemporaryAccessAllowed()), ms(s.now()), id)
+		boolInt(srv.Enabled), srv.Revision, mustJSON(srv.HTTPTransfers), srv.Description, boolInt(srv.TemporaryAccessAllowed()), mustJSON(srv.ToolGrants), ms(s.now()), id)
 	if err != nil {
 		return err
 	}
@@ -537,6 +631,9 @@ type ServerChange struct {
 	// Credentials sets (a value) or clears (nil) named credentials, which
 	// the server must declare after the change.
 	Credentials map[string]*string
+	// ToolGrants, when set, replaces a granted server's grant policy. It
+	// applies to stdio servers too.
+	ToolGrants *core.ToolGrants
 }
 
 // ChangeServer applies a management tool's change to the server alias in
@@ -602,6 +699,11 @@ func (s *Store) ChangeServer(ctx context.Context, alias string, change ServerCha
 		}
 		if change.Description != nil {
 			srv.Description = strings.TrimSpace(*change.Description)
+		}
+		if change.ToolGrants != nil {
+			srv.ToolGrants = normalizeToolGrants(*change.ToolGrants)
+		}
+		if change.Description != nil || change.ToolGrants != nil {
 			if err := ValidateServer(srv); err != nil {
 				return err
 			}
@@ -714,6 +816,13 @@ func (s *Store) mutateServer(ctx context.Context, alias string, fn func(tx *sql.
 	}
 	s.emit(core.Change{Kind: core.ChangeServer, Alias: alias})
 	return nil
+}
+
+// SetToolGrants replaces a granted server's grant policy: its named grants
+// and the grant each tool needs.
+func (s *Store) SetToolGrants(ctx context.Context, alias string, grants core.ToolGrants) (core.Server, error) {
+	srv, _, err := s.ChangeServer(ctx, alias, ServerChange{ToolGrants: &grants})
+	return srv, err
 }
 
 // SetServerEnabled enables or disables a server.

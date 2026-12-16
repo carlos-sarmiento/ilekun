@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"sort"
@@ -352,6 +353,11 @@ func (f serverForm) toServer(existing core.Server) (core.Server, error) {
 	if srv.Kind != core.KindNebartva {
 		srv.NebartvaService = ""
 	}
+	// The form doesn't edit the grant policy, which has its own panel: an
+	// edit keeps it while the server stays granted.
+	if srv.Kind == core.KindGranted && existing.Kind == core.KindGranted {
+		srv.ToolGrants = existing.ToolGrants
+	}
 	// per_profile needs the Nebartva attestation to carry the profile, so
 	// it is a Nebartva http mode only. The form hides its option for other
 	// kinds; a value left over from a kind change falls back to the mode a
@@ -393,6 +399,68 @@ type listedTool struct {
 	ReadOnly    bool
 	// Access is the ilekun.server access a call needs on a granted server.
 	Access string
+	// Assigned is the grant the operator assigned the tool; empty when it
+	// needs read or write by its readOnlyHint.
+	Assigned string
+}
+
+// grantRow is one grant of a granted server in its Grants panel.
+type grantRow struct {
+	Name        string
+	Description string
+	BuiltIn     bool
+	// Closed is the row of tools no grant opens; nobody asks for it.
+	Closed bool
+	Tools  []string
+}
+
+// grantRows lists read, write and the server's named grants, with the
+// listed tools each one covers.
+func (p serverPage) GrantRows() []grantRow {
+	if p.Server == nil {
+		return nil
+	}
+	covered := map[string][]string{}
+	if p.Listing != nil {
+		for _, t := range p.Listing.Tools {
+			covered[t.Access] = append(covered[t.Access], t.Name)
+		}
+	}
+	readDesc, writeDesc := "Tools assigned read, and prompts, resources and completions.", "Tools assigned write. It doesn't cover what read does: an agent that also reads needs both."
+	if p.Server.ToolGrants.ByHint() {
+		readDesc = "Unassigned tools marked read-only, tools assigned read, and prompts, resources and completions."
+		writeDesc = "Every other unassigned tool, and tools assigned write. It doesn't cover what read does: an agent that also reads needs both."
+	}
+	rows := []grantRow{
+		{Name: core.GrantRead, BuiltIn: true, Description: readDesc, Tools: covered[core.GrantRead]},
+		{Name: core.GrantWrite, BuiltIn: true, Description: writeDesc, Tools: covered[core.GrantWrite]},
+	}
+	for _, n := range p.Server.ToolGrants.Grants {
+		tools := covered[n.Name]
+		if p.Listing == nil {
+			tools = p.Server.ToolGrants.ToolsOf(n.Name)
+		}
+		rows = append(rows, grantRow{Name: n.Name, Description: n.Description, Tools: tools})
+	}
+	rows = append(rows, grantRow{Name: core.GrantClosed, BuiltIn: true, Closed: true, Description: "No grant opens these tools: nobody can call them, and agents don't see them.", Tools: covered[core.GrantClosed]})
+	return rows
+}
+
+// UnassignedLabel says what a tool without an assignment needs.
+func (p serverPage) UnassignedLabel() string {
+	if p.Server == nil || p.Server.ToolGrants.ByHint() {
+		return "read or write by its hint"
+	}
+	return p.Server.ToolGrants.Default(false)
+}
+
+// UnassignedValue is the Grants panel's current choice for unassigned
+// tools.
+func (p serverPage) UnassignedValue() string {
+	if p.Server == nil || p.Server.ToolGrants.ByHint() {
+		return core.UnassignedByHint
+	}
+	return p.Server.ToolGrants.Unassigned
 }
 
 func (u *UI) newServer(w http.ResponseWriter, r *http.Request) {
@@ -438,7 +506,7 @@ func (u *UI) loadServerPage(ctx context.Context, alias string) (serverPage, erro
 	}
 	if u.engine != nil {
 		if l, ok := u.engine.ToolListing(alias); ok {
-			p.Listing = &listingView{At: l.At, For: l.PrincipalID, Tools: listedTools(l.Tools)}
+			p.Listing = &listingView{At: l.At, For: l.PrincipalID, Tools: listedTools(srv, l.Tools)}
 		}
 	}
 	return p, nil
@@ -446,7 +514,7 @@ func (u *UI) loadServerPage(ctx context.Context, alias string) (serverPage, erro
 
 // listedTools describes listed tools for the page, with the access each
 // needs on a granted server.
-func listedTools(raw []json.RawMessage) []listedTool {
+func listedTools(srv core.Server, raw []json.RawMessage) []listedTool {
 	out := make([]listedTool, 0, len(raw))
 	for _, item := range raw {
 		var t struct {
@@ -460,8 +528,12 @@ func listedTools(raw []json.RawMessage) []listedTool {
 		if json.Unmarshal(item, &t) != nil || t.Name == "" {
 			continue
 		}
-		out = append(out, listedTool{Name: t.Name, Title: t.Title, Description: t.Description, ReadOnly: t.Annotations.ReadOnlyHint,
-			Access: store.ToolAccess(t.Annotations.ReadOnlyHint)})
+		lt := listedTool{Name: t.Name, Title: t.Title, Description: t.Description, ReadOnly: t.Annotations.ReadOnlyHint,
+			Access: store.ToolAccess(srv, t.Name, t.Annotations.ReadOnlyHint)}
+		if name, ok := srv.ToolGrants.Tools[t.Name]; ok && srv.ToolGrants.Assignable(name) {
+			lt.Assigned = name
+		}
+		out = append(out, lt)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
@@ -559,6 +631,121 @@ func (u *UI) checkServer(w http.ResponseWriter, r *http.Request) {
 	}
 	u.log.Info("server checked", operatorAttr(r), "alias", alias)
 	redirect(w, r, "/servers/"+alias+"#health", "checked")
+}
+
+// Grants: a granted server's named grants and the grant each tool needs
+// are managed on its page, in the Grants and Tools panels.
+
+// addGrant adds a named grant with no tools yet.
+func (u *UI) addGrant(w http.ResponseWriter, r *http.Request) {
+	alias := r.PathValue("alias")
+	u.changeGrants(w, r, alias, "#grants", "grant added", func(g *core.ToolGrants) {
+		g.Grants = append(g.Grants, core.NamedGrant{Name: strings.TrimSpace(r.PostFormValue("name")), Description: r.PostFormValue("description")})
+	})
+}
+
+// removeGrant removes a named grant. Its tools go back to what unassigned
+// tools need; when it was that, unassigned tools become closed rather
+// than opening to read or write.
+func (u *UI) removeGrant(w http.ResponseWriter, r *http.Request) {
+	alias, name := r.PathValue("alias"), r.PostFormValue("name")
+	u.changeGrants(w, r, alias, "#grants", "grant removed", func(g *core.ToolGrants) {
+		g.Grants = slices.DeleteFunc(g.Grants, func(n core.NamedGrant) bool { return n.Name == name })
+		for tool, n := range g.Tools {
+			if n == name {
+				delete(g.Tools, tool)
+			}
+		}
+		if g.Unassigned == name {
+			g.Unassigned = core.GrantClosed
+		}
+	})
+}
+
+// setUnassigned sets what a tool without an assignment needs: read or
+// write by its hint, closed, or one grant.
+func (u *UI) setUnassigned(w http.ResponseWriter, r *http.Request) {
+	alias, value := r.PathValue("alias"), r.PostFormValue("unassigned")
+	u.changeGrants(w, r, alias, "#grants", "unassigned tools changed", func(g *core.ToolGrants) {
+		g.Unassigned = value
+	})
+}
+
+// toolGrantDefault is the form value of a tool that needs read or write by
+// its readOnlyHint, with no assignment.
+const toolGrantDefault = ""
+
+// setToolGrants saves the grant of every tool the form lists or, for
+// "Set checked", the one grant chosen for every checked tool. A tool the
+// form doesn't list, such as one the upstream no longer offers, keeps its
+// assignment.
+func (u *UI) setToolGrants(w http.ResponseWriter, r *http.Request) {
+	alias := r.PathValue("alias")
+	if err := r.ParseForm(); err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	set := func(g *core.ToolGrants, tool, grant string) {
+		if grant == toolGrantDefault {
+			delete(g.Tools, tool)
+			return
+		}
+		g.Tools[tool] = grant
+	}
+	if r.PostForm.Get("action") == "bulk" {
+		picked := r.PostForm["pick"]
+		if len(picked) == 0 {
+			p, err := u.loadServerPage(r.Context(), alias)
+			if err != nil {
+				u.fail(w, r, err)
+				return
+			}
+			u.render(w, r, http.StatusBadRequest, "server", alias, page{Nav: "servers", Error: "Check the tools to set first.", Data: p})
+			return
+		}
+		grant := r.PostForm.Get("bulk_grant")
+		u.changeGrants(w, r, alias, "#tools", "tool grants saved", func(g *core.ToolGrants) {
+			for _, tool := range picked {
+				set(g, tool, grant)
+			}
+		})
+		return
+	}
+	u.changeGrants(w, r, alias, "#tools", "tool grants saved", func(g *core.ToolGrants) {
+		for _, tool := range r.PostForm["tool"] {
+			set(g, tool, r.PostForm.Get("grant:"+tool))
+		}
+	})
+}
+
+// changeGrants applies fn to a copy of the server's grant policy and saves
+// it; a policy the store refuses is shown on the page.
+func (u *UI) changeGrants(w http.ResponseWriter, r *http.Request, alias, anchor, what string, fn func(*core.ToolGrants)) {
+	p, err := u.loadServerPage(r.Context(), alias)
+	if err != nil {
+		u.fail(w, r, err)
+		return
+	}
+	if p.Server.Kind != core.KindGranted {
+		u.render(w, r, http.StatusBadRequest, "server", alias, page{Nav: "servers", Error: "Only granted servers have grants.", Data: p})
+		return
+	}
+	grants := core.ToolGrants{Grants: slices.Clone(p.Server.ToolGrants.Grants), Tools: maps.Clone(p.Server.ToolGrants.Tools), Unassigned: p.Server.ToolGrants.Unassigned}
+	if grants.Tools == nil {
+		grants.Tools = map[string]string{}
+	}
+	fn(&grants)
+	if _, err := u.store.SetToolGrants(r.Context(), alias, grants); err != nil {
+		status, msg := errorStatus(err)
+		if status == http.StatusInternalServerError {
+			u.fail(w, r, err)
+			return
+		}
+		u.render(w, r, status, "server", alias, page{Nav: "servers", Error: msg, Data: p})
+		return
+	}
+	u.log.Info(what, operatorAttr(r), "alias", alias)
+	redirect(w, r, "/servers/"+alias+anchor, "saved")
 }
 
 // Credentials are managed on the server's own page; values are write-only.

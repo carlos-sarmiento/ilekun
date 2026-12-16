@@ -323,6 +323,10 @@ func (u *UI) routes() {
 	m.HandleFunc("POST /servers/{alias}/check", u.checkServer)
 	m.HandleFunc("POST /servers/{alias}/credentials/set", u.setCredential)
 	m.HandleFunc("POST /servers/{alias}/credentials/clear", u.clearCredential)
+	m.HandleFunc("POST /servers/{alias}/grants/add", u.addGrant)
+	m.HandleFunc("POST /servers/{alias}/grants/remove", u.removeGrant)
+	m.HandleFunc("POST /servers/{alias}/grants/tools", u.setToolGrants)
+	m.HandleFunc("POST /servers/{alias}/grants/unassigned", u.setUnassigned)
 	// Credentials used to have a page of their own; they are on each
 	// server's page now.
 	m.HandleFunc("GET /credentials", func(w http.ResponseWriter, r *http.Request) {

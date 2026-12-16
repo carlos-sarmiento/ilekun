@@ -187,6 +187,7 @@ func TestActivityRecordsProfile(t *testing.T) {
 // activity: existing rows get the main catalog's empty profile.
 func TestProfileMigration(t *testing.T) {
 	saved := migrations
+	t.Cleanup(func() { migrations = saved })
 	migrations = saved[:2]
 	f := newFixture(t)
 	if _, err := f.s.db.Exec(`INSERT INTO sessions (id, principal_id, token_id, version, client_info, capabilities, log_level, created_at, last_used_at)

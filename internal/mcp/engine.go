@@ -6,11 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/carlos-sarmiento/ilekun/internal/builtin/access"
@@ -124,14 +127,21 @@ func newEngine(opts core.EngineOptions) (*Engine, error) {
 	}
 	hc := opts.HTTPClient
 	if hc == nil {
-		hc = &http.Client{Transport: &http.Transport{
-			Proxy:                 http.ProxyFromEnvironment,
-			DialContext:           (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
-			TLSHandshakeTimeout:   10 * time.Second,
-			MaxIdleConnsPerHost:   16,
-			IdleConnTimeout:       90 * time.Second,
-			ExpectContinueTimeout: time.Second,
-		}}
+		hc = &http.Client{
+			Transport: &http.Transport{
+				Proxy:                 http.ProxyFromEnvironment,
+				DialContext:           (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+				TLSHandshakeTimeout:   10 * time.Second,
+				MaxIdleConnsPerHost:   16,
+				IdleConnTimeout:       90 * time.Second,
+				ExpectContinueTimeout: time.Second,
+			},
+			// Never follow a redirect: Go would re-send the server's
+			// credential headers (X-Api-Key and the like) to wherever it
+			// points, another origin included. The redirect answer
+			// reaches the caller as an upstream error instead.
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	e := &Engine{
@@ -401,14 +411,19 @@ func (e *Engine) builtinOrServer(ctx context.Context, alias string) (catalogEntr
 // answered 401 or 403 refused the request rather than failing, for example for want of a
 // Nebartva grant, so its original error is the message, unchanged, and a JSON body is also the
 // data: agents read the grant to request from it. Many clients show an agent only the message,
-// so nothing in it is picked out, reworded or shortened.
-func upstreamErr(err error) *wire.Error {
+// so nothing in it is picked out, reworded or shortened. A transport failure names the server's
+// alias and the kind of failure, never the upstream URL: its query may carry a secret.
+func upstreamErr(alias string, err error) *wire.Error {
 	var we *wire.Error
 	if errors.As(err, &we) {
 		return we
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return wire.Errorf(wire.CodeInternalError, "upstream timed out")
+	}
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return wire.Errorf(wire.CodeInternalError, "upstream unavailable: server %s: %s", alias, transportReason(ue))
 	}
 	var he *upstream.HTTPError
 	if errors.As(err, &he) && (he.Status == http.StatusUnauthorized || he.Status == http.StatusForbidden) {
@@ -424,6 +439,26 @@ func upstreamErr(err error) *wire.Error {
 		return refusal
 	}
 	return wire.Errorf(wire.CodeInternalError, "upstream unavailable: %v", err)
+}
+
+// transportReason describes a failed HTTP request to an upstream without its URL.
+func transportReason(ue *url.Error) string {
+	var dnsErr *net.DNSError
+	var opErr *net.OpError
+	switch {
+	case ue.Timeout():
+		return "request timed out"
+	case errors.As(ue.Err, &dnsErr):
+		return "DNS lookup failed"
+	case errors.As(ue.Err, &opErr):
+		if errors.Is(opErr.Err, syscall.ECONNREFUSED) {
+			return "connection refused"
+		}
+		return "connection failed"
+	case errors.Is(ue.Err, io.EOF), errors.Is(ue.Err, io.ErrUnexpectedEOF):
+		return "connection closed"
+	}
+	return "transport error"
 }
 
 // originalRefusal is the upstream's own error for a 401 or 403: its JSON object whole, on one

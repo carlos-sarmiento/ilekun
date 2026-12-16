@@ -267,8 +267,128 @@ func TestServerCRUDAndChanges(t *testing.T) {
 }
 
 func TestToolAccessFollowsReadOnlyHint(t *testing.T) {
-	if ToolAccess(true) != AccessRead || ToolAccess(false) != AccessWrite {
-		t.Fatal("a tool's access is read exactly when its readOnlyHint is true")
+	srv := core.Server{Kind: core.KindGranted}
+	if ToolAccess(srv, "x", true) != AccessRead || ToolAccess(srv, "x", false) != AccessWrite {
+		t.Fatal("an unassigned tool's access is read exactly when its readOnlyHint is true")
+	}
+}
+
+func TestToolAccessFollowsAssignments(t *testing.T) {
+	srv := core.Server{Kind: core.KindGranted, ToolGrants: core.ToolGrants{
+		Grants: []core.NamedGrant{{Name: "admin", Description: "Delete repositories."}},
+		Tools:  map[string]string{"delete_repo": "admin", "search": "write", "merge": "gone"},
+	}}
+	for _, c := range []struct {
+		tool     string
+		readOnly bool
+		want     string
+	}{
+		{"delete_repo", false, "admin"},
+		{"delete_repo", true, "admin"},
+		{"search", true, "write"},
+		{"other", true, "read"},
+		{"other", false, "write"},
+		// An assignment to a grant that doesn't exist fails closed.
+		{"merge", true, "closed"},
+	} {
+		if got := ToolAccess(srv, c.tool, c.readOnly); got != c.want {
+			t.Errorf("%s (readOnly %v): %q, want %q", c.tool, c.readOnly, got, c.want)
+		}
+	}
+}
+
+func TestToolAccessUnassignedModes(t *testing.T) {
+	grants := []core.NamedGrant{{Name: "extra", Description: "The rest."}}
+	tools := map[string]string{"open": "read", "shut": "closed"}
+	for _, c := range []struct {
+		unassigned, tool string
+		readOnly         bool
+		want             string
+	}{
+		{"", "x", true, "read"},
+		{"hint", "x", false, "write"},
+		{"closed", "x", true, "closed"},
+		{"closed", "open", false, "read"},
+		{"extra", "x", true, "extra"},
+		{"extra", "x", false, "extra"},
+		{"extra", "shut", false, "closed"},
+		{"write", "x", true, "write"},
+		// A catch-all that no longer exists fails closed.
+		{"gone", "x", true, "closed"},
+	} {
+		srv := core.Server{Kind: core.KindGranted, ToolGrants: core.ToolGrants{Grants: grants, Tools: tools, Unassigned: c.unassigned}}
+		if got := ToolAccess(srv, c.tool, c.readOnly); got != c.want {
+			t.Errorf("unassigned %q, %s (readOnly %v): %q, want %q", c.unassigned, c.tool, c.readOnly, got, c.want)
+		}
+	}
+}
+
+func TestToolGrantsPersistAndValidate(t *testing.T) {
+	f := newFixture(t)
+	gr := httpServer("gh")
+	gr.Kind = core.KindGranted
+	gr.ToolGrants = core.ToolGrants{
+		Grants: []core.NamedGrant{{Name: "admin", Description: " Delete repositories. "}},
+		Tools:  map[string]string{"delete_repo": "admin", "list_issues": "read"},
+	}
+	if _, err := f.s.CreateServer(ctx, gr); err != nil {
+		t.Fatal(err)
+	}
+	srv, _, _ := f.s.Server(ctx, "gh")
+	if len(srv.ToolGrants.Grants) != 1 || srv.ToolGrants.Grants[0].Description != "Delete repositories." || srv.ToolGrants.Tools["delete_repo"] != "admin" {
+		t.Fatalf("stored policy: %+v", srv.ToolGrants)
+	}
+
+	open := httpServer("op")
+	if _, err := f.s.CreateServer(ctx, open); err != nil {
+		t.Fatal(err)
+	}
+	if srv, _, _ := f.s.Server(ctx, "op"); !srv.ToolGrants.Empty() || srv.ToolGrants.Tools == nil {
+		t.Fatalf("an existing server's policy is empty, not nil: %+v", srv.ToolGrants)
+	}
+	if _, err := f.s.SetToolGrants(ctx, "op", core.ToolGrants{Tools: map[string]string{"x": "read"}}); err == nil {
+		t.Fatal("an open server took a grant policy")
+	}
+
+	bad := map[string]core.ToolGrants{
+		"built-in name":     {Grants: []core.NamedGrant{{Name: "write", Description: "x"}}},
+		"closed as a name":  {Grants: []core.NamedGrant{{Name: "closed", Description: "x"}}},
+		"unknown catch-all": {Unassigned: "admin"},
+		"bad name":          {Grants: []core.NamedGrant{{Name: "Admin!", Description: "x"}}},
+		"twice":             {Grants: []core.NamedGrant{{Name: "a", Description: "x"}, {Name: "a", Description: "y"}}},
+		"no description":    {Grants: []core.NamedGrant{{Name: "a"}}},
+		"unknown grant":     {Tools: map[string]string{"x": "admin"}},
+		"empty tool name":   {Tools: map[string]string{"": "read"}},
+		"control character": {Tools: map[string]string{"a\nb": "read"}},
+	}
+	for name, g := range bad {
+		if _, err := f.s.SetToolGrants(ctx, "gh", g); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	// A refused change leaves the stored policy as it was.
+	if srv, _, _ := f.s.Server(ctx, "gh"); srv.ToolGrants.Tools["delete_repo"] != "admin" {
+		t.Fatalf("a refused change altered the policy: %+v", srv.ToolGrants)
+	}
+
+	// Closed works for unassigned tools and per tool, and "hint" is stored
+	// as the default.
+	closed, err := f.s.SetToolGrants(ctx, "gh", core.ToolGrants{Unassigned: "closed", Tools: map[string]string{"list_issues": "read", "delete_repo": "closed"}})
+	if err != nil || closed.ToolGrants.Unassigned != "closed" || closed.ToolGrants.Tools["delete_repo"] != "closed" {
+		t.Fatalf("closed policy: %+v %v", closed.ToolGrants, err)
+	}
+	if hint, err := f.s.SetToolGrants(ctx, "gh", core.ToolGrants{Unassigned: "hint"}); err != nil || !hint.ToolGrants.Empty() || hint.ToolGrants.Unassigned != "" {
+		t.Fatalf("hint policy: %+v %v", hint.ToolGrants, err)
+	}
+
+	// A named grant may have no tools yet; clearing works.
+	before := srv.Revision
+	updated, err := f.s.SetToolGrants(ctx, "gh", core.ToolGrants{Grants: []core.NamedGrant{{Name: "danger", Description: "Later."}}, Tools: map[string]string{}})
+	if err != nil || updated.Revision == before || len(updated.ToolGrants.Tools) != 0 {
+		t.Fatalf("grant without tools: %+v %v", updated, err)
+	}
+	if _, err := f.s.SetToolGrants(ctx, "gh", core.ToolGrants{}); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -544,12 +664,17 @@ VALUES ('s1', 'zed', '', '', '', '{}', '', ?, ?)`, ms(f.clock.Now()), ms(f.clock
 // has a known-agents table: the table goes, the agent's real state stays.
 func TestKnownAgentsMigrationDropped(t *testing.T) {
 	saved := migrations
+	t.Cleanup(func() { migrations = saved })
 	migrations = saved[:9]
 	f := newFixture(t)
 	if _, err := f.s.db.Exec(`INSERT INTO known_agents (id, note, added_at) VALUES ('orbit', 'listed by hand', ?)`, ms(f.clock.Now())); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.CreateServer(ctx, httpServer("web")); err != nil {
+	// A schema-9 server row, written directly: CreateServer writes today's
+	// columns.
+	if _, err := f.s.db.Exec(`INSERT INTO servers (id, alias, display_name, kind, transport, url, command, env, credential_headers, credential_env,
+nebartva_service, generation, isolation, enabled, revision, created_at, updated_at)
+VALUES ('id1', 'web', 'web', 'open', 'http', 'https://mcp.example/web', '[]', '{}', '{}', '{}', '', 'auto', 'shared', 1, 1, 0, 0)`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.s.AddProfile(ctx, "orbit", "hooks", ""); err != nil {

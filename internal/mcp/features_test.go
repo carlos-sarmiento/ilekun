@@ -253,6 +253,132 @@ func TestGranted(t *testing.T) {
 	}
 }
 
+// TestGrantedNamedGrants checks that a tool assigned a grant needs exactly
+// that grant: read and write don't cover a named grant, and a named grant
+// covers nothing else.
+func TestGrantedNamedGrants(t *testing.T) {
+	e := newEnv(t)
+	e.httpFixture("gr", "modern", core.KindGranted)
+	srv, _, _ := e.cat.Server(context.Background(), "gr")
+	srv.Revision++
+	srv.ToolGrants = core.ToolGrants{
+		Grants: []core.NamedGrant{{Name: "danger", Description: "Echo anything."}},
+		Tools:  map[string]string{"echo": "danger", "readonly": "write"},
+	}
+	e.cat.SetServer(srv)
+	tok, p := e.principal("alice")
+	e.cat.Assign(p.ID, "gr")
+	cs := e.connect(tok, "2025-11-25", nil)
+	ctx := ctxT(t)
+	access := func() string {
+		calls := e.auth.Calls()
+		var payload map[string]string
+		_ = json.Unmarshal(calls[len(calls)-1].Capability.Payload, &payload)
+		return payload["access"]
+	}
+	echo := func() *sdk.CallToolResult {
+		res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "gr__echo", Arguments: map[string]any{"text": "x"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+
+	e.auth.Grant(p.ID, "gr", "write")
+	if res := echo(); !res.IsError || access() != "danger" || !strings.Contains(toolText(t, res), `"access":"danger"`) {
+		t.Fatalf("a write grant opened a tool with its own grant: %s %+v", access(), res)
+	}
+	// readonly is assigned write, so write opens it even though its hint
+	// says read-only.
+	res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "gr__readonly"})
+	if err != nil || res.IsError || access() != "write" {
+		t.Fatalf("readonly assigned write: %s %v %+v", access(), err, res)
+	}
+	e.auth.RevokeGrant(p.ID, "gr", "write")
+	e.auth.Grant(p.ID, "gr", "read")
+	if res, _ := cs.CallTool(ctx, &sdk.CallToolParams{Name: "gr__readonly"}); !res.IsError {
+		t.Fatal("read opened a tool assigned write")
+	}
+
+	e.auth.Grant(p.ID, "gr", "danger")
+	if res := echo(); res.IsError {
+		t.Fatalf("the named grant: %+v", res)
+	}
+	e.auth.RevokeGrant(p.ID, "gr", "read")
+	if res, _ := cs.CallTool(ctx, &sdk.CallToolParams{Name: "gr__readonly"}); !res.IsError {
+		t.Fatal("a named grant opened a tool outside it")
+	}
+}
+
+// TestGrantedUnassignedModes checks the policy for tools no assignment
+// names: closed hides and refuses them, and one grant covers them all.
+func TestGrantedUnassignedModes(t *testing.T) {
+	e := newEnv(t)
+	e.httpFixture("gr", "modern", core.KindGranted)
+	setPolicy := func(g core.ToolGrants) {
+		srv, _, _ := e.cat.Server(context.Background(), "gr")
+		srv.Revision++
+		srv.ToolGrants = g
+		e.cat.SetServer(srv)
+	}
+	tok, p := e.principal("alice")
+	e.cat.Assign(p.ID, "gr")
+	cs := e.connect(tok, "2025-11-25", nil)
+	ctx := ctxT(t)
+	listed := func() []string {
+		res, err := cs.ListTools(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, tool := range res.Tools {
+			if strings.HasPrefix(tool.Name, "gr__") {
+				names = append(names, tool.Name)
+			}
+		}
+		return names
+	}
+	call := func(name string) (*sdk.CallToolResult, error) {
+		return cs.CallTool(ctx, &sdk.CallToolParams{Name: name, Arguments: map[string]any{"text": "x"}})
+	}
+	all := listed()
+	if !slices.Contains(all, "gr__echo") || !slices.Contains(all, "gr__readonly") {
+		t.Fatalf("by-hint listing %v", all)
+	}
+
+	// Closed: only readonly, assigned read, is listed and callable.
+	setPolicy(core.ToolGrants{Unassigned: core.GrantClosed, Tools: map[string]string{"readonly": "read"}})
+	e.auth.Grant(p.ID, "gr", "read")
+	e.auth.Grant(p.ID, "gr", "write")
+	if got := listed(); !slices.Equal(got, []string{"gr__readonly"}) {
+		t.Fatalf("closed listing %v", got)
+	}
+	calls := len(e.auth.Calls())
+	res, err := call("gr__echo")
+	if err == nil && !res.IsError {
+		t.Fatal("a closed tool answered")
+	}
+	if last := e.auth.Calls()[len(e.auth.Calls())-1]; len(e.auth.Calls()) > calls && last.Capability != nil {
+		t.Fatalf("a closed tool asked for %s", last.Capability.Payload)
+	}
+	if res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "gr__readonly"}); err != nil || res.IsError {
+		t.Fatalf("assigned tool on a closed server: %v %+v", err, res)
+	}
+
+	// One grant: every unassigned tool needs "extra", and only it.
+	setPolicy(core.ToolGrants{Unassigned: "extra", Grants: []core.NamedGrant{{Name: "extra", Description: "The rest."}}, Tools: map[string]string{"readonly": "read"}})
+	if got := listed(); !slices.Contains(got, "gr__echo") {
+		t.Fatalf("one-grant listing %v", got)
+	}
+	if res, _ := call("gr__echo"); !res.IsError || !strings.Contains(toolText(t, res), `"access":"extra"`) {
+		t.Fatalf("write opened a tool that needs extra: %+v", res)
+	}
+	e.auth.Grant(p.ID, "gr", "extra")
+	if res, err := call("gr__echo"); err != nil || res.IsError {
+		t.Fatalf("extra: %v %+v", err, res)
+	}
+}
+
 // TestNebartvaKind checks that every request to a Nebartva-kind upstream
 // carries an attestation for the caller, and tool calls an
 // Idempotency-Key.

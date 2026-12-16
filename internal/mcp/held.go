@@ -128,7 +128,7 @@ func (rc *reqCtx) awaitHeld(hc *heldCall) (json.RawMessage, *wire.Error) {
 		hc.cancel()
 		hc.out.Store(nil)
 		if ev.err != nil {
-			return nil, upstreamErr(ev.err)
+			return nil, upstreamErr(hc.t.alias, ev.err)
 		}
 		return rc.postProcess(rc.ctx, hc.t, hc.method, ev.result, hc.o)
 	case <-rc.ctx.Done():

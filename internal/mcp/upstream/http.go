@@ -9,6 +9,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/url"
 	"sync"
 
 	"github.com/carlos-sarmiento/ilekun/internal/mcp/wire"
@@ -36,6 +37,21 @@ func (e *HTTPError) Error() string {
 		return fmt.Sprintf("upstream HTTP %d", e.Status)
 	}
 	return fmt.Sprintf("upstream HTTP %d: %s", e.Status, e.Body)
+}
+
+// redactURL drops the query from the URL a failed request's error names. The
+// error reaches health details and logs, and a configured query may carry a
+// secret.
+func redactURL(err error) error {
+	var ue *url.Error
+	if !errors.As(err, &ue) {
+		return err
+	}
+	if u, perr := url.Parse(ue.URL); perr == nil && (u.RawQuery != "" || u.ForceQuery) {
+		u.RawQuery, u.ForceQuery = "", false
+		ue.URL = u.String() + "?[redacted]"
+	}
+	return err
 }
 
 var errStreamUnsupported = errors.New("upstream has no GET stream")
@@ -158,7 +174,7 @@ func (t *httpTransport) roundTrip(ctx context.Context, msg *wire.Message, so sen
 	}
 	resp, err := t.client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, redactURL(err)
 	}
 	defer resp.Body.Close()
 	if msg.Method == "initialize" {
@@ -175,7 +191,10 @@ func (t *httpTransport) roundTrip(ctx context.Context, msg *wire.Message, so sen
 			return nil, errSessionExpired
 		}
 	}
-	if resp.StatusCode >= 300 && ct != "application/json" {
+	// A redirect is never followed (the engine's client stops at it, so
+	// credential headers stay with the configured URL) and is never a
+	// JSON-RPC answer, whatever its body.
+	if resp.StatusCode >= 300 && (ct != "application/json" || resp.StatusCode < 400) {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, ErrorPreviewBytes))
 		return nil, &HTTPError{Status: resp.StatusCode, Body: string(bytes.TrimSpace(b))}
 	}
@@ -252,7 +271,7 @@ func (t *httpTransport) send(ctx context.Context, msg *wire.Message, so sendOpts
 	}
 	resp, err := t.client.Do(req)
 	if err != nil {
-		return err
+		return redactURL(err)
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
@@ -270,7 +289,7 @@ func (t *httpTransport) getStream(ctx context.Context, sign SignFunc, deliver fu
 	}
 	resp, err := t.client.Do(req)
 	if err != nil {
-		return err
+		return redactURL(err)
 	}
 	defer resp.Body.Close()
 	switch {

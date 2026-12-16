@@ -1,0 +1,35 @@
+# DEVELOPMENT ONLY. NEVER EXPOSE THIS PROXY TO A NETWORK.
+#
+# It stands in for a real ForwardAuth reverse proxy, but it authenticates
+# nobody: every request to the operator UI is signed in as the fixed operator
+# below. Anyone who can reach it is an Ilekun operator.
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+:8080 {
+	# Drop every identity header a client sent, on every route.
+	request_header -X-Auth-*
+
+	# MCP clients and health probes are forwarded as they are. Clients
+	# authenticate with their own bearer token.
+	@machine path /mcp /mcp/p/* /healthz
+	handle @machine {
+		reverse_proxy ilekun:8690
+	}
+
+	# Everything else is the operator UI. A real gateway signs the human in
+	# and sets these headers; this proxy sets fixed values.
+	handle {
+		reverse_proxy ilekun:8690 {
+			header_up X-Auth-Kind human
+			header_up X-Auth-Issuer https://id.example.test
+			header_up X-Auth-Subject dev-operator
+			header_up X-Auth-Session dev-session
+			header_up X-Auth-Groups operators
+			header_up X-Auth-Name Dev%20Operator
+		}
+	}
+}

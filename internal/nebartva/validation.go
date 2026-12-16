@@ -166,21 +166,28 @@ func (c *Client) validate(ctx context.Context, cat Directory, request validation
 	switch request.Type {
 	case capabilityServer:
 		var payload serverPayload
-		if decodeStrict(request.Payload, 4096, &payload) != nil || !validAlias(payload.Server) || (payload.Access != "read" && payload.Access != "write") {
+		if decodeStrict(request.Payload, 4096, &payload) != nil || !validAlias(payload.Server) || payload.Access == "" {
 			return reject(rejection{code: "capability_invalid"}), nil
 		}
 		server, found, err := cat.Server(ctx, payload.Server)
 		if err != nil {
 			return validationResponse{}, err
 		}
-		// Only granted servers check ilekun.server grants.
-		if !found || server.Kind != core.KindGranted {
+		// Only granted servers check ilekun.server grants, and the access
+		// is read, write or one of the server's named grants.
+		if !found || server.Kind != core.KindGranted || !server.ToolGrants.Has(payload.Access) {
 			return reject(rejection{code: "capability_invalid"}), nil
 		}
 		canonical = marshalPayload(serverPayload{Server: server.Alias, Access: payload.Access})
 		described := describe(server)
-		about = described
-		text = serverDisplay(request.AgentID, described, payload.Access)
+		if named, ok := server.ToolGrants.Named(payload.Access); ok {
+			all := server.ToolGrants.CoversUnassigned(named.Name)
+			about = namedTarget{target: described, Grant: named.Name, Description: named.Description, Tools: server.ToolGrants.ToolsOf(named.Name), Unassigned: all}
+			text = namedGrantDisplay(request.AgentID, described, named, server.ToolGrants.ToolsOf(named.Name), all)
+		} else {
+			about = described
+			text = serverDisplay(request.AgentID, described, payload.Access)
+		}
 		standing = true
 	case typeRead:
 		var payload readPayload
@@ -312,17 +319,57 @@ func describe(server core.Server) target {
 	return target{Alias: server.Alias, DisplayName: name, Kind: string(server.Kind), Enabled: server.Enabled}
 }
 
+// namedTarget is the additional data of a named grant: the server, the
+// grant, and the tools it covers when the grant is asked for.
+type namedTarget struct {
+	target
+	Grant       string   `json:"grant"`
+	Description string   `json:"grant_description"`
+	Tools       []string `json:"tools"`
+	// Unassigned is true when the grant also covers every tool the
+	// operator hasn't assigned.
+	Unassigned bool `json:"covers_unassigned_tools"`
+}
+
+// namedGrantDisplay describes a named grant: the operator's description
+// and the tools it covers, which neither read nor write grants reach.
+func namedGrantDisplay(agentID string, about target, grant core.NamedGrant, tools []string, unassigned bool) display {
+	summary := func(covers string) string {
+		if unassigned {
+			covers = "every tool the operator hasn't assigned another grant, and " + covers
+		}
+		return fmt.Sprintf("Lets %s call the tools of the Ilekun server %q (%s) that need its %q grant: %s. %s Read and write grants don't cover these tools.",
+			agentID, about.Alias, about.DisplayName, grant.Name, covers, grant.Description)
+	}
+	text := summary("no tools yet")
+	if unassigned && len(tools) == 0 {
+		text = summary("no others")
+	}
+	if len(tools) > 0 {
+		text = summary(strings.Join(tools, ", "))
+		// The additional data always lists every tool; a list too long for
+		// the summary is counted there instead of cut short.
+		if len(text) > maximumSummaryBytes {
+			text = summary(fmt.Sprintf("%d tools, listed in the details", len(tools)))
+		}
+	}
+	return display{
+		Title:   bounded(fmt.Sprintf("%s: %q grant through Ilekun", about.DisplayName, grant.Name), maximumTitleBytes),
+		Summary: bounded(text, maximumSummaryBytes),
+	}
+}
+
 func serverDisplay(agentID string, about target, access string) display {
 	if access == "read" {
 		return display{
 			Title: fmt.Sprintf("Read %s through Ilekun", about.DisplayName),
-			Summary: fmt.Sprintf("Lets %s use the Ilekun server %q (%s) for reading: tools marked read-only, prompts, resources and completions. Tools that can change data stay denied.",
+			Summary: fmt.Sprintf("Lets %s use the Ilekun server %q (%s) for reading: the tools that need its read grant, prompts, resources and completions. Tools that can change data stay denied.",
 				agentID, about.Alias, about.DisplayName),
 		}
 	}
 	return display{
 		Title: fmt.Sprintf("Read and write %s through Ilekun", about.DisplayName),
-		Summary: fmt.Sprintf("Lets %s call every tool of the Ilekun server %q (%s), including tools that create, change or delete data, and read its prompts, resources and completions.",
+		Summary: fmt.Sprintf("Lets %s call the tools of the Ilekun server %q (%s) that need its write grant, including tools that create, change or delete data. Tools that need its read grant, its prompts, resources and completions, and tools with a named grant of their own need their own grants.",
 			agentID, about.Alias, about.DisplayName),
 	}
 }

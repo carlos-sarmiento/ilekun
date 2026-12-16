@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -283,9 +284,123 @@ type Server struct {
 	// AllowTemporaryAccess defaults to true when omitted. False makes this
 	// server available only through explicit assignments.
 	AllowTemporaryAccess *bool
+	// ToolGrants, granted kind only, names the operator's own grants and
+	// which grant each tool needs. A tool it doesn't name needs read or
+	// write by its readOnlyHint.
+	ToolGrants ToolGrants
 	// Revision changes whenever the server's definition or credentials
 	// change, so connections built from an older revision are replaced.
 	Revision int64
+}
+
+// The grants every granted server has. A tool needs one of them unless the
+// operator assigned it a named grant of the server's own.
+const (
+	GrantRead  = "read"
+	GrantWrite = "write"
+	// GrantClosed is what a tool needs that no grant opens: nobody can
+	// call it, and it is left out of tool lists. A tool can be assigned
+	// it, and it can be what every unassigned tool needs.
+	GrantClosed = "closed"
+	// UnassignedByHint makes an unassigned tool need read when its
+	// readOnlyHint is true and write otherwise.
+	UnassignedByHint = "hint"
+)
+
+// NamedGrant is an operator-defined grant of one granted server: the
+// access value of an ilekun.server capability, next to read and write.
+type NamedGrant struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+// ToolGrants is a granted server's grant policy: the operator's named
+// grants, the grant (read, write, a named one, or closed) each listed
+// tool needs, and what every other tool needs. Grants don't overlap: each
+// covers only the tools that need exactly it.
+type ToolGrants struct {
+	Grants []NamedGrant      `json:"grants"`
+	Tools  map[string]string `json:"tools"`
+	// Unassigned is what a tool Tools doesn't name needs: "hint" (read or
+	// write by its readOnlyHint; also when empty), "closed", or a grant.
+	Unassigned string `json:"unassigned,omitempty"`
+}
+
+// Empty reports whether the policy names no grants, assigns no tools and
+// leaves unassigned tools to their hints.
+func (g ToolGrants) Empty() bool {
+	return len(g.Grants) == 0 && len(g.Tools) == 0 && g.ByHint()
+}
+
+// ByHint reports whether an unassigned tool needs read or write by its
+// readOnlyHint.
+func (g ToolGrants) ByHint() bool { return g.Unassigned == "" || g.Unassigned == UnassignedByHint }
+
+// Assignable reports whether a tool can be assigned name: a grant, or
+// closed.
+func (g ToolGrants) Assignable(name string) bool { return name == GrantClosed || g.Has(name) }
+
+// Has reports whether name is read, write or one of the named grants.
+func (g ToolGrants) Has(name string) bool {
+	if name == GrantRead || name == GrantWrite {
+		return true
+	}
+	_, ok := g.Named(name)
+	return ok
+}
+
+// Named returns the named grant called name.
+func (g ToolGrants) Named(name string) (NamedGrant, bool) {
+	for _, n := range g.Grants {
+		if n.Name == name {
+			return n, true
+		}
+	}
+	return NamedGrant{}, false
+}
+
+// For returns the grant a call of tool needs, or closed: its assignment,
+// or else what unassigned tools need. A policy naming a grant that no
+// longer exists fails closed.
+func (g ToolGrants) For(tool string, readOnly bool) string {
+	if name, ok := g.Tools[tool]; ok {
+		if g.Assignable(name) {
+			return name
+		}
+		return GrantClosed
+	}
+	return g.Default(readOnly)
+}
+
+// Default is what an unassigned tool with this readOnlyHint needs.
+func (g ToolGrants) Default(readOnly bool) string {
+	switch {
+	case g.ByHint() && readOnly:
+		return GrantRead
+	case g.ByHint():
+		return GrantWrite
+	case g.Assignable(g.Unassigned):
+		return g.Unassigned
+	}
+	return GrantClosed
+}
+
+// CoversUnassigned reports whether name is the grant every unassigned
+// tool needs.
+func (g ToolGrants) CoversUnassigned(name string) bool {
+	return !g.ByHint() && g.Unassigned == name
+}
+
+// ToolsOf lists the tools assigned to grant name, sorted.
+func (g ToolGrants) ToolsOf(name string) []string {
+	var out []string
+	for tool, n := range g.Tools {
+		if n == name {
+			out = append(out, tool)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 func (s Server) TemporaryAccessAllowed() bool {
@@ -570,7 +685,9 @@ type EngineOptions struct {
 	// checks of Nebartva-kind servers fall back to reachability requests.
 	Gateway Principal
 	// HTTPClient is used for HTTP upstreams. Nil means a default client with
-	// sensible timeouts.
+	// sensible timeouts that never follows redirects, so a server's
+	// credential headers are never re-sent to another URL. A client given
+	// here should do the same.
 	HTTPClient *http.Client
 	// ServerInfo name and version Ilekun reports.
 	Name    string

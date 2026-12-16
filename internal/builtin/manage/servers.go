@@ -39,7 +39,7 @@ func serverFields(install bool) map[string]any {
 		"kind": map[string]any{"type": "string", "enum": []string{"open", "granted", "nebartva"},
 			"description": "open: assignment is access. granted: each call also needs an ilekun.server grant. nebartva: the upstream checks the caller's Nebartva attestation itself."},
 		"transport": map[string]any{"type": "string", "enum": []string{"http"}, "description": "Only http. Stdio servers are set up in the operator UI."},
-		"url":       map[string]any{"type": "string", "description": "The server's MCP endpoint. HTTPS, except for a loopback host; no credentials or fragment."},
+		"url":       map[string]any{"type": "string", "description": "The server's MCP endpoint. HTTPS, except for a loopback host; no credentials or fragment. The URL is not secret: get_server shows it, query string included, to every holder of ilekun.read, so send secrets in a credential header instead."},
 		"credential_headers": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"},
 			"description": "Credential name to the HTTP header its value is sent in, for example {\"token\": \"Authorization\"}. Set values with credentials. Not for nebartva kind."},
 		"nebartva_service": map[string]any{"type": "string", "description": "nebartva kind only: the upstream's Nebartva service ID."},
@@ -58,6 +58,20 @@ func mustSchema(properties map[string]any, required ...string) json.RawMessage {
 	return b
 }
 
+// toolGrantsSchema is a granted server's whole grant policy.
+var toolGrantsSchema = map[string]any{"type": "object", "additionalProperties": false, "required": []string{"grants", "tools"},
+	"description": "granted kind only. Replaces the server's grant policy. A tool needs the grant tools names for it; a tool not named there needs what unassigned says: by default (\"hint\") read when its readOnlyHint is true and write otherwise. \"closed\" means no grant opens the tool: nobody can call it and it isn't listed. grants are the server's own grants besides read and write; a tool assigned one is covered only by it, never by read or write. An agent asks for one as the ilekun.server capability {\"server\": alias, \"access\": <grant name>}. Changing a tool's grant takes effect on the next call. get_server shows the current policy and the grant each tool needs.",
+	"properties": map[string]any{
+		"grants": map[string]any{"type": "array", "maxItems": 32, "items": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"name", "description"},
+			"properties": map[string]any{
+				"name":        map[string]any{"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$", "description": "Not read, write, closed or hint."},
+				"description": map[string]any{"type": "string", "minLength": 1, "maxLength": 300, "description": "What the grant allows, shown to the approver."},
+			}}},
+		"tools": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"},
+			"description": "Upstream tool name (without the alias prefix) to read, write, closed or a named grant."},
+		"unassigned": map[string]any{"type": "string", "description": "What tools not in tools need: \"hint\" (default), \"closed\", read, write or a named grant (a catch-all grant)."},
+	}}
+
 var (
 	installSchema = func() json.RawMessage {
 		p := serverFields(true)
@@ -69,6 +83,7 @@ var (
 	}()
 	updateSchema = func() json.RawMessage {
 		p := serverFields(false)
+		p["tool_grants"] = toolGrantsSchema
 		p["enabled"] = map[string]any{"type": "boolean", "description": "Turn the server on or off. A disabled server disappears from every catalog and keeps its definition, credentials and assignments."}
 		p["credentials"] = map[string]any{"type": "object", "additionalProperties": map[string]any{"type": []string{"string", "null"}},
 			"description": "Credentials to set (a value) or clear (null), by declared name. Write-only: values are never shown back. Applied after the definition change, so they are kept when the URL moves to another origin."}
@@ -97,8 +112,10 @@ type serverDetail struct {
 	Isolation   string           `json:"isolation"`
 	Enabled     bool             `json:"enabled"`
 	Credentials []credentialView `json:"credentials"`
-	Health      *healthView      `json:"health,omitempty"`
-	Tools       *toolsView       `json:"tools,omitempty"`
+	// ToolGrants is a granted server's grant policy.
+	ToolGrants *core.ToolGrants `json:"tool_grants,omitempty"`
+	Health     *healthView      `json:"health,omitempty"`
+	Tools      *toolsView       `json:"tools,omitempty"`
 }
 
 type companionView struct {
@@ -134,6 +151,10 @@ func (s *Server) detail(ctx context.Context, srv core.Server) (serverDetail, err
 	d := serverDetail{Alias: srv.Alias, DisplayName: srv.DisplayName, Description: srv.Description, AllowTemporaryAccess: srv.TemporaryAccessAllowed(), Kind: srv.Kind, Transport: srv.Transport, URL: srv.URL,
 		Command: srv.Command, NebartvaService: srv.NebartvaService, Generation: srv.Generation, Isolation: srv.Isolation,
 		Enabled: srv.Enabled, HTTPTransfers: srv.HTTPTransfers, Credentials: make([]credentialView, 0, len(statuses))}
+	if srv.Kind == core.KindGranted {
+		grants := srv.ToolGrants
+		d.ToolGrants = &grants
+	}
 	for name := range srv.Env {
 		d.EnvNames = append(d.EnvNames, name)
 	}
@@ -179,7 +200,7 @@ func listedTools(raw []json.RawMessage, srv core.Server) []toolView {
 		}
 		v := toolView{Name: t.Name, Title: t.Title, Description: t.Description, ReadOnly: t.Annotations.ReadOnlyHint}
 		if srv.Kind == core.KindGranted {
-			v.Access = store.ToolAccess(v.ReadOnly)
+			v.Access = store.ToolAccess(srv, v.Name, v.ReadOnly)
 		}
 		out = append(out, v)
 	}
@@ -325,6 +346,15 @@ type updateArgs struct {
 	Isolation            *string             `json:"isolation"`
 	Enabled              *bool               `json:"enabled"`
 	Credentials          map[string]*string  `json:"credentials"`
+	ToolGrants           *toolGrantsArg      `json:"tool_grants"`
+}
+
+// toolGrantsArg is update_server's tool_grants; both fields are required,
+// so a call can't clear one by leaving it out.
+type toolGrantsArg struct {
+	Grants     *[]core.NamedGrant `json:"grants"`
+	Tools      *map[string]string `json:"tools"`
+	Unassigned string             `json:"unassigned"`
 }
 
 // changesDefinition reports whether the call changes the definition.
@@ -342,10 +372,16 @@ func (s *Server) updateServer(ctx context.Context, arguments json.RawMessage) (j
 	if res != nil || err != nil {
 		return res, err
 	}
-	if !args.changesDefinition() && args.Description == nil && args.AllowTemporaryAccess == nil && args.Enabled == nil && len(args.Credentials) == 0 {
-		return toolError("nothing to change: give definition fields, description, allow_temporary_access, enabled or credentials")
+	if !args.changesDefinition() && args.Description == nil && args.AllowTemporaryAccess == nil && args.Enabled == nil && len(args.Credentials) == 0 && args.ToolGrants == nil {
+		return toolError("nothing to change: give definition fields, description, allow_temporary_access, enabled, credentials or tool_grants")
 	}
 	change := store.ServerChange{AllowTemporaryAccess: args.AllowTemporaryAccess, Description: args.Description, Enabled: args.Enabled, Credentials: args.Credentials}
+	if args.ToolGrants != nil {
+		if args.ToolGrants.Grants == nil || args.ToolGrants.Tools == nil {
+			return toolError("tool_grants needs both grants and tools; give empty ones to clear them")
+		}
+		change.ToolGrants = &core.ToolGrants{Grants: *args.ToolGrants.Grants, Tools: *args.ToolGrants.Tools, Unassigned: args.ToolGrants.Unassigned}
+	}
 	if args.changesDefinition() {
 		if srv.Transport != core.TransportHTTP {
 			return toolError("%s A stdio server's description, temporary-access policy, enabled state and credentials can be changed here.", stdioRefusal)
@@ -390,6 +426,11 @@ func (s *Server) updateServer(ctx context.Context, arguments json.RawMessage) (j
 		}
 		if def.Kind != core.KindNebartva && args.NebartvaService == nil {
 			def.NebartvaService = ""
+		}
+		// Only granted servers have a grant policy: a kind change away
+		// from granted drops it, unless the call also sets tool_grants.
+		if def.Kind != core.KindGranted && args.ToolGrants == nil {
+			def.ToolGrants = core.ToolGrants{}
 		}
 		// per_profile is a Nebartva http mode: a kind or transport change
 		// drops it to per_principal, what a Nebartva server already uses,

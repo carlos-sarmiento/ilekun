@@ -1,0 +1,58 @@
+# Ilekun quick start. DEVELOPMENT ONLY: the dev-proxy service signs every
+# browser in as an operator without asking. Keep it on 127.0.0.1.
+name: ilekun-quickstart
+
+services:
+  ilekun:
+    build:
+      context: ../..
+    image: ilekun:quickstart
+    # Any uid:gid works; the image needs no particular user.
+    user: "${QUICKSTART_USER:-20000:20000}"
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      - ./config.yaml:/run/ilekun/config.yaml:ro
+      - ilekun-data:/var/lib/ilekun
+    networks:
+      quickstart:
+        ipv4_address: 10.231.47.20
+
+  # A tiny open MCP server. It shares Ilekun's network namespace, so Ilekun
+  # reaches it at http://127.0.0.1:9000/mcp: Ilekun accepts plain http
+  # upstreams only on loopback.
+  hello:
+    build: ./hello
+    image: ilekun-quickstart-hello
+    user: "${QUICKSTART_USER:-20000:20000}"
+    read_only: true
+    network_mode: service:ilekun
+    environment:
+      HELLO_ADDR: 127.0.0.1:9000
+
+  # DEVELOPMENT ONLY. Injects a fixed operator identity for the UI.
+  dev-proxy:
+    image: caddy:latest
+    user: "${QUICKSTART_USER:-20000:20000}"
+    read_only: true
+    tmpfs: [/tmp]
+    environment:
+      XDG_CONFIG_HOME: /tmp
+      XDG_DATA_HOME: /tmp
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      - "${QUICKSTART_PUBLISH:-127.0.0.1:8080}:8080"
+    networks:
+      quickstart:
+        ipv4_address: 10.231.47.10
+    depends_on: [ilekun]
+
+networks:
+  quickstart:
+    ipam:
+      config:
+        - subnet: 10.231.47.0/24
+
+volumes:
+  ilekun-data:

@@ -1,0 +1,18 @@
+# Ilekun configuration for the quick start. Development only.
+#
+# There is no nebartva section, so Ilekun runs bearer-only: token principals
+# can use open servers; agent attestations, granted and nebartva servers and
+# management changes fail closed.
+server:
+  bind: 0.0.0.0:8690
+  # What the browser uses. Plain http is accepted only for loopback hosts.
+  public_origin: http://localhost:8080
+  data_dir: /var/lib/ilekun
+browser:
+  host: localhost:8080
+  # Compared exactly with the X-Auth-Issuer header the dev proxy injects.
+  issuer: https://id.example.test
+  # The dev proxy's fixed address on the quick start network (compose.yaml).
+  # Only this socket peer may send X-Auth-* headers or reach /mcp.
+  trusted_proxy_ips: [10.231.47.10]
+  allowed_groups: [operators]

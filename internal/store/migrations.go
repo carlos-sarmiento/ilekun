@@ -157,6 +157,8 @@ ALTER TABLE servers DROP COLUMN tool_access;
 	// the ones Nebartva registers, read from GET /v1/agents. Whatever the
 	// operator listed here was only ever offered in the assignment UI.
 	`DROP TABLE IF EXISTS known_agents;`,
+	// 11: a granted server's named grants and the grant each tool needs.
+	`ALTER TABLE servers ADD COLUMN tool_grants TEXT NOT NULL DEFAULT '{"grants":[],"tools":{}}';`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

@@ -3,7 +3,6 @@ package nebartva
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -260,26 +259,15 @@ func (c *Client) checkTokenPrincipal(p core.Principal) error {
 
 // authorizeTokenPrincipal asks Nebartva whether a token principal holds
 // capability, with an attestation of the inbound request that Ilekun signs
-// for itself. A read on a granted server is also allowed by a write grant,
-// so a denied read is asked again as a write.
+// for itself. Grants don't overlap: a granted server's read, write and
+// named grants each cover only the calls that need exactly that grant, so
+// a write grant doesn't also allow a read.
 func (c *Client) authorizeTokenPrincipal(ctx context.Context, in core.Inbound, capability core.Capability) (core.Decision, error) {
 	binding, err := requestBinding(in.Method, in.PathQuery, in.Header, in.Body)
 	if err != nil {
 		return core.Decision{Reason: "request_binding_invalid"}, nil
 	}
-	decision, err := c.authorizeTokenOnce(ctx, in, binding, capability)
-	if err != nil || decision.Allowed || decision.Reason != "no_matching_grant" {
-		return decision, err
-	}
-	write, ok := writeCapability(capability)
-	if !ok {
-		return decision, nil
-	}
-	second, err := c.authorizeTokenOnce(ctx, in, binding, write)
-	if err != nil || !second.Allowed {
-		return decision, err
-	}
-	return second, nil
+	return c.authorizeTokenOnce(ctx, in, binding, capability)
 }
 
 // authorizeTokenOnce asks with an attestation Ilekun mints for the token
@@ -305,18 +293,4 @@ func (c *Client) authorizeTokenOnce(ctx context.Context, in core.Inbound, bindin
 		return core.Decision{}, fmt.Errorf("%w: principal mismatch", core.ErrNebartvaUnavailable)
 	}
 	return core.Decision{Allowed: true, GrantID: authorization.GrantID, ExpiresAt: unixSeconds(authorization.ExpiresAt)}, nil
-}
-
-// writeCapability returns the write form of an ilekun.server read
-// capability.
-func writeCapability(capability core.Capability) (core.Capability, bool) {
-	if capability.Type != capabilityServer {
-		return core.Capability{}, false
-	}
-	var payload serverPayload
-	if decodeStrict(capability.Payload, 4096, &payload) != nil || payload.Access != "read" {
-		return core.Capability{}, false
-	}
-	payload.Access = "write"
-	return core.Capability{Type: capabilityServer, Payload: json.RawMessage(marshalPayload(payload))}, true
 }

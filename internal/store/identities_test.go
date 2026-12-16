@@ -173,6 +173,7 @@ func TestDeletePrincipal(t *testing.T) {
 // per-tool access overrides: the overrides go, the servers stay.
 func TestToolAccessMigration(t *testing.T) {
 	saved := migrations
+	t.Cleanup(func() { migrations = saved })
 	migrations = saved[:3]
 	f := newFixture(t)
 	if _, err := f.s.db.Exec(`INSERT INTO servers (id, alias, display_name, kind, transport, url, command, env, credential_headers, credential_env,

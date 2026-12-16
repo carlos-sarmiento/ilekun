@@ -80,7 +80,7 @@ func (rc *reqCtx) pollTask(t *target, upID string, obj wire.Object, o *upstream.
 				return nil, temporaryDenied(t.alias, err)
 			}
 			if _, err := c.client.Call(ctx, "tasks/update", up.Raw(), &po); err != nil {
-				return nil, upstreamErr(err)
+				return nil, upstreamErr(t.alias, err)
 			}
 		}
 		interval := 500 * time.Millisecond
@@ -103,7 +103,7 @@ func (rc *reqCtx) pollTask(t *target, upID string, obj wire.Object, o *upstream.
 			if ctx.Err() != nil {
 				rc.cancelUpstreamTask(c, upID, &po)
 			}
-			return nil, upstreamErr(err)
+			return nil, upstreamErr(t.alias, err)
 		}
 		obj = wire.MustObject(res)
 	}
@@ -146,12 +146,18 @@ func (rc *reqCtx) taskOp(method string) (json.RawMessage, *wire.Error) {
 	if !ok || ent.builtin != nil {
 		return nil, wire.Errorf(wire.CodeInvalidParams, "Failed to retrieve task: Task not found")
 	}
+	// A granted server's task is checked against the grant on every
+	// request, not only when the task was started: tasks/get needs read,
+	// tasks/update and tasks/cancel write (capabilityFor).
+	if rc.capability != nil && !rc.decision.Allowed {
+		return rc.denied(method)
+	}
 	if err := e.requireServerAccess(rc.ctx, rc.p, ent.server); err != nil {
 		return nil, temporaryDenied(ent.server.Alias, err)
 	}
 	c, err := e.conn(rc.ctx, ent.server, rc.p.ID, rc.p.Profile)
 	if err != nil {
-		return nil, upstreamErr(err)
+		return nil, upstreamErr(task.Alias, err)
 	}
 	params := rc.params.Clone()
 	params.Set("taskId", task.UpstreamTaskID)
@@ -160,7 +166,7 @@ func (rc *reqCtx) taskOp(method string) (json.RawMessage, *wire.Error) {
 	defer cancel()
 	res, err := c.client.Call(ctx, method, params.Raw(), o)
 	if err != nil {
-		return nil, upstreamErr(err)
+		return nil, upstreamErr(task.Alias, err)
 	}
 	return rewriteTask(task, res), nil
 }

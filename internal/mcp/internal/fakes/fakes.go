@@ -253,7 +253,7 @@ func (a *Auth) DisableAgent(id string) {
 	a.mu.Unlock()
 }
 
-// Grant allows principalID access ("read" or "write") on alias for
+// Grant allows principalID access ("read", "write" or a named grant) on alias for
 // ilekun.server, or, with alias "*" and access "type:<capability type>",
 // every capability of that type.
 func (a *Auth) Grant(principalID, alias, access string) {
@@ -342,7 +342,9 @@ func (a *Auth) decide(principalID string, c *core.Capability) core.Decision {
 			Access string `json:"access"`
 		}
 		_ = json.Unmarshal(c.Payload, &p)
-		if g[p.Server+":"+p.Access] || g[p.Server+":write"] {
+		// Grants don't overlap, as in Ilekun's authenticator: each covers
+		// only itself.
+		if g[p.Server+":"+p.Access] {
 			return core.Decision{Allowed: true}
 		}
 	default:

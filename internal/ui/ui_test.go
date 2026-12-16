@@ -527,10 +527,11 @@ func TestServerLifecycleThroughUI(t *testing.T) {
 	if rec := h.post(t, "/servers/gh/check", nil); rec.Code != 303 || rec.Header().Get("Location") != "/servers/gh?done=checked#health" || checks != 1 {
 		t.Fatalf("check: %d %s %d", rec.Code, rec.Header().Get("Location"), checks)
 	}
-	// A granted server's tools need the access their readOnlyHint says;
-	// there are no overrides.
+	// A granted server's unassigned tools need the access their
+	// readOnlyHint says; assignments live in the grants routes, and the old
+	// tool-access override route stays gone.
 	page := h.get(t, "/servers/gh")
-	expect(t, page, 200, "search", "delete", "read-only", `class="pk access-read">read`, `class="pk access-write">write`, "readOnlyHint")
+	expect(t, page, 200, "search", "delete", "read-only", "unassigned: read", "unassigned: write", "readOnlyHint")
 	for _, gone := range []string{"tool-access", "Override", "override"} {
 		if strings.Contains(page.Body.String(), gone) {
 			t.Errorf("the server page still offers tool access overrides: %q", gone)
@@ -908,6 +909,60 @@ func TestGatewayListingOnServerPages(t *testing.T) {
 	if strings.Contains(h.get(t, "/principals").Body.String(), "ilekun.gateway") || strings.Contains(h.get(t, "/assignments").Body.String(), `data-principal="ilekun.gateway"`) {
 		t.Fatal("the gateway identity is listed as a principal")
 	}
+}
+
+func TestToolGrantsThroughUI(t *testing.T) {
+	h := newHarness(t, fakeEngine{tools: []json.RawMessage{
+		json.RawMessage(`{"name":"delete_repo","description":"Delete a repository."}`),
+		json.RawMessage(`{"name":"list_issues","annotations":{"readOnlyHint":true}}`),
+	}})
+	ctx := context.Background()
+	if _, err := h.store.CreateServer(ctx, core.Server{Description: "GitHub.", Alias: "gh", Kind: core.KindGranted, Transport: core.TransportHTTP, URL: "https://gh.example/mcp", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, h.get(t, "/servers/gh"), 200, `id="grants"`, "unassigned: write", "unassigned: read", "Save tool grants", "Set checked")
+
+	expect(t, h.post(t, "/servers/gh/grants/add", url.Values{"name": {"admin"}, "description": {"Deletes repositories."}}), http.StatusSeeOther)
+	expect(t, h.post(t, "/servers/gh/grants/add", url.Values{"name": {"write"}, "description": {"x"}}), http.StatusBadRequest, "built in")
+	expect(t, h.post(t, "/servers/gh/grants/tools", url.Values{"tool": {"delete_repo", "list_issues"}, "grant:delete_repo": {"admin"}, "grant:list_issues": {""}}), http.StatusSeeOther)
+	srv, _, _ := h.store.Server(ctx, "gh")
+	if srv.ToolGrants.Tools["delete_repo"] != "admin" || len(srv.ToolGrants.Tools) != 1 {
+		t.Fatalf("policy %+v", srv.ToolGrants)
+	}
+	page := h.get(t, "/servers/gh")
+	expect(t, page, 200, `<option value="admin" selected>admin</option>`, "Deletes repositories.", `{"server": "gh", "access": "admin"}`)
+
+	// Saving the definition keeps the policy.
+	expect(t, h.post(t, "/servers/gh", url.Values{"display_name": {"GitHub"}, "description": {"GitHub."}, "kind": {"granted"}, "transport": {"http"}, "url": {"https://gh.example/mcp"},
+		"generation": {"auto"}, "isolation": {"shared"}, "allow_temporary_access": {"on"}}), http.StatusSeeOther)
+	if srv, _, _ := h.store.Server(ctx, "gh"); srv.ToolGrants.Tools["delete_repo"] != "admin" {
+		t.Fatalf("a definition save dropped the policy: %+v", srv.ToolGrants)
+	}
+
+	// Removing the grant sends its tools back to read or write.
+	expect(t, h.post(t, "/servers/gh/grants/remove", url.Values{"name": {"admin"}}), http.StatusSeeOther)
+	if srv, _, _ := h.store.Server(ctx, "gh"); !srv.ToolGrants.Empty() {
+		t.Fatalf("after removal %+v", srv.ToolGrants)
+	}
+
+	// One catch-all grant for unassigned tools, then open one tool with a
+	// bulk set; removing the catch-all closes the rest instead of opening
+	// them to read or write.
+	expect(t, h.post(t, "/servers/gh/grants/add", url.Values{"name": {"extra"}, "description": {"Everything else."}}), http.StatusSeeOther)
+	expect(t, h.post(t, "/servers/gh/grants/unassigned", url.Values{"unassigned": {"extra"}}), http.StatusSeeOther)
+	expect(t, h.get(t, "/servers/gh"), 200, "unassigned: extra", "unassigned tools</span>")
+	expect(t, h.post(t, "/servers/gh/grants/tools", url.Values{"action": {"bulk"}, "bulk_grant": {"read"}}), http.StatusBadRequest, "Check the tools")
+	expect(t, h.post(t, "/servers/gh/grants/tools", url.Values{"action": {"bulk"}, "bulk_grant": {"read"}, "pick": {"list_issues"}}), http.StatusSeeOther)
+	srv, _, _ = h.store.Server(ctx, "gh")
+	if srv.ToolGrants.Unassigned != "extra" || srv.ToolGrants.Tools["list_issues"] != "read" || len(srv.ToolGrants.Tools) != 1 {
+		t.Fatalf("catch-all policy %+v", srv.ToolGrants)
+	}
+	expect(t, h.post(t, "/servers/gh/grants/remove", url.Values{"name": {"extra"}}), http.StatusSeeOther)
+	if srv, _, _ := h.store.Server(ctx, "gh"); srv.ToolGrants.Unassigned != "closed" {
+		t.Fatalf("removing the catch-all didn't close: %+v", srv.ToolGrants)
+	}
+	expect(t, h.get(t, "/servers/gh"), 200, "unassigned: closed")
+	expect(t, h.post(t, "/servers/gh/grants/unassigned", url.Values{"unassigned": {"nope"}}), http.StatusBadRequest)
 }
 
 // companionEngine reports one server advertising companion routes and one

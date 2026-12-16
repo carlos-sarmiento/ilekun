@@ -52,6 +52,9 @@ func TestTemporaryAccessMigrationDefaultsExistingServersOn(t *testing.T) {
 	if _, err := f.s.db.Exec(`ALTER TABLE servers DROP COLUMN allow_temporary_access`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := f.s.db.Exec(`ALTER TABLE servers DROP COLUMN tool_grants`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := f.s.db.Exec(`DELETE FROM schema_migrations WHERE version >= 7`); err != nil {
 		t.Fatal(err)
 	}
@@ -70,6 +73,9 @@ func TestCompanionPolicyColumnIsDropped(t *testing.T) {
 	}
 	// Restore schema 8, with an enabled operator policy, and upgrade it.
 	if _, err := f.s.db.Exec(`ALTER TABLE servers ADD COLUMN http_requests TEXT NOT NULL DEFAULT '{"enabled":true,"origin":"https://x.example","routes":["POST /a"]}'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.db.Exec(`ALTER TABLE servers DROP COLUMN tool_grants`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.s.db.Exec(`DELETE FROM schema_migrations WHERE version >= 9`); err != nil {

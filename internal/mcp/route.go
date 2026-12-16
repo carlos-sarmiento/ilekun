@@ -57,9 +57,14 @@ func (e *Engine) discoverResult() json.RawMessage {
 }
 
 // capabilityFor computes the Nebartva capability a request needs, before
-// authentication: granted-kind servers and built-ins only.
+// authentication: granted-kind servers and built-ins only. Reads (prompts,
+// resources, skills, completions, polling a task) need read access; a tool
+// call needs what its readOnlyHint says; driving a task with tasks/update or
+// tasks/cancel needs write. A task's server is the stored task's; who owns
+// the task is checked after authentication (taskOp).
 func (e *Engine) capabilityFor(ctx context.Context, method string, params wire.Object) *core.Capability {
 	var alias, name string
+	access := "read"
 	switch method {
 	case "tools/call":
 		a, n, known := e.names.split(params.String("name"))
@@ -75,8 +80,17 @@ func (e *Engine) capabilityFor(ctx context.Context, method string, params wire.O
 		}
 	case "prompts/get":
 		alias, _, _ = e.names.split(params.String("name"))
-	case "resources/read":
+	case "resources/read", "resources/directory/read", "skills/get":
 		alias, _, _ = splitURI(params.String("uri"))
+	case "tasks/get", "tasks/update", "tasks/cancel":
+		task, ok, err := e.opts.Tasks.GetTask(ctx, params.String("taskId"))
+		if err != nil || !ok {
+			return nil
+		}
+		alias = task.Alias
+		if method != "tasks/get" {
+			access = "write"
+		}
 	case "completion/complete":
 		alias, _ = refAlias(params.Obj("ref"))
 	default:
@@ -89,16 +103,24 @@ func (e *Engine) capabilityFor(ctx context.Context, method string, params wire.O
 	if err != nil || !ok || srv.Kind != core.KindGranted {
 		return nil
 	}
-	access := "read"
 	if method == "tools/call" {
 		access = e.toolAccess(ctx, srv, name)
+		// No grant opens a closed tool, so there is nothing to ask
+		// Nebartva; the call is refused once the name is resolved.
+		if access == core.GrantClosed {
+			return nil
+		}
 	}
 	return &core.Capability{Type: "ilekun.server", Payload: wire.Marshal(map[string]string{"server": alias, "access": access})}
 }
 
-// toolAccess classifies a granted server's tool as read or write by its
-// readOnlyHint.
+// toolAccess is the grant a call of a granted server's tool needs, or
+// closed: the operator's assignment, or else what the server's unassigned
+// tools need, which may depend on the tool's readOnlyHint.
 func (e *Engine) toolAccess(ctx context.Context, srv core.Server, tool string) string {
+	if _, ok := srv.ToolGrants.Tools[tool]; ok || !srv.ToolGrants.ByHint() {
+		return srv.ToolGrants.For(tool, false)
+	}
 	e.mu.Lock()
 	meta, ok := e.toolMeta[srv.Alias][tool]
 	e.mu.Unlock()
@@ -115,10 +137,7 @@ func (e *Engine) toolAccess(ctx context.Context, srv core.Server, tool string) s
 			e.mu.Unlock()
 		}
 	}
-	if ok && meta.readOnly {
-		return "read"
-	}
-	return "write"
+	return srv.ToolGrants.For(tool, ok && meta.readOnly)
 }
 
 // resolveShortPreAuth resolves a shortened tool name for capability
@@ -228,7 +247,7 @@ func (rc *reqCtx) resolve(method string) (*target, *wire.Error) {
 	}
 	c, err := e.conn(rc.ctx, ent.server, rc.p.ID, rc.p.Profile)
 	if err != nil {
-		return nil, upstreamErr(err)
+		return nil, upstreamErr(t.alias, err)
 	}
 	t.conn = c
 	if !known {
@@ -243,6 +262,38 @@ func (rc *reqCtx) resolve(method string) (*target, *wire.Error) {
 }
 
 // denied answers a granted-server call the decision refused.
+// grantMismatch rechecks a granted server's tool call once its name is
+// resolved. The capability was computed before authentication, from a
+// name that may not have resolved then, and grants don't overlap, so the
+// call is refused unless the authorized access is exactly the grant the
+// resolved tool needs. It returns that grant and false on a mismatch.
+func (rc *reqCtx) grantMismatch(method string, t *target) (string, bool) {
+	if method != "tools/call" || t.entry.builtin != nil || t.entry.server.Kind != core.KindGranted {
+		return "", true
+	}
+	// No capability was asked for: the name looked closed before it
+	// resolved. The tool it resolved to needs a grant nobody checked.
+	if rc.capability == nil {
+		return rc.e.toolAccess(rc.ctx, t.entry.server, t.name), false
+	}
+	var payload struct {
+		Access string `json:"access"`
+	}
+	if json.Unmarshal(rc.capability.Payload, &payload) != nil {
+		return core.GrantClosed, false
+	}
+	if need := rc.e.toolAccess(rc.ctx, t.entry.server, t.name); need != payload.Access {
+		return need, false
+	}
+	return "", true
+}
+
+// closedTool answers a call of a tool no grant opens as an unknown tool:
+// it isn't listed, and there is nothing to ask for.
+func closedTool(exposed string) (json.RawMessage, *wire.Error) {
+	return nil, errUnknown("tool", exposed)
+}
+
 func (rc *reqCtx) denied(method string) (json.RawMessage, *wire.Error) {
 	capJSON, _ := json.Marshal(rc.capability)
 	// Every agent and token principal has the nebartva built-in.
@@ -351,6 +402,9 @@ func (rc *reqCtx) mergedList(method string) (json.RawMessage, *wire.Error) {
 			}
 			out := make([]json.RawMessage, 0, len(items))
 			for _, raw := range items {
+				if method == "tools/list" && ent.builtin == nil && closedListed(ent.server, raw) {
+					continue
+				}
 				if r := e.exposeItem(alias, method, raw); r != nil {
 					out = append(out, r)
 				}
@@ -396,6 +450,24 @@ func (rc *reqCtx) mergedList(method string) (json.RawMessage, *wire.Error) {
 		res.Set("cacheScope", "private")
 	}
 	return res.Raw(), nil
+}
+
+// closedListed reports whether a listed tool of a granted server is one no
+// grant opens, which tool lists leave out.
+func closedListed(srv core.Server, raw json.RawMessage) bool {
+	if srv.Kind != core.KindGranted || srv.ToolGrants.Empty() {
+		return false
+	}
+	var t struct {
+		Name        string `json:"name"`
+		Annotations struct {
+			ReadOnlyHint bool `json:"readOnlyHint"`
+		} `json:"annotations"`
+	}
+	if json.Unmarshal(raw, &t) != nil {
+		return false
+	}
+	return srv.ToolGrants.For(t.Name, t.Annotations.ReadOnlyHint) == core.GrantClosed
 }
 
 // exposeItem rewrites one upstream list item to its exposed form.
@@ -448,7 +520,21 @@ func (rc *reqCtx) forward(method string) (json.RawMessage, *wire.Error) {
 		}
 		return nil, werr
 	}
+	if method == "tools/call" && t.entry.builtin == nil && t.entry.server.Kind == core.KindGranted && e.toolAccess(rc.ctx, t.entry.server, t.name) == core.GrantClosed {
+		e.record(rc.p, t.alias, method, t.name, "denied", start)
+		return closedTool(t.exposed)
+	}
 	if rc.capability != nil && !rc.decision.Allowed {
+		e.record(rc.p, t.alias, method, t.name, "denied", start)
+		return rc.denied(method)
+	}
+	if need, ok := rc.grantMismatch(method, t); !ok {
+		if need == core.GrantClosed {
+			e.record(rc.p, t.alias, method, t.name, "denied", start)
+			return closedTool(t.exposed)
+		}
+		rc.capability = &core.Capability{Type: "ilekun.server", Payload: wire.Marshal(map[string]string{"server": t.alias, "access": need})}
+		rc.decision = core.Decision{}
 		e.record(rc.p, t.alias, method, t.name, "denied", start)
 		return rc.denied(method)
 	}
@@ -509,7 +595,7 @@ func (rc *reqCtx) forwardUpstream(t *target, method string) (json.RawMessage, *w
 	c := t.conn
 	o := rc.callOptions(c)
 	if err := c.client.Connect(rc.ctx, o.Sign); err != nil {
-		return nil, upstreamErr(err)
+		return nil, upstreamErr(t.alias, err)
 	}
 	era, _, _ := c.client.Info()
 	params := rc.upstreamParams(t, method)
@@ -552,7 +638,7 @@ func (rc *reqCtx) forwardUpstream(t *target, method string) (json.RawMessage, *w
 	}
 	res, err := c.client.Call(ctx, method, params.Raw(), o)
 	if err != nil {
-		return nil, upstreamErr(err)
+		return nil, upstreamErr(t.alias, err)
 	}
 	return rc.postProcess(ctx, t, method, res, o)
 }
@@ -645,10 +731,13 @@ func (rc *reqCtx) forwardByURI(method string) (json.RawMessage, *wire.Error) {
 	if t.entry.builtin != nil {
 		return nil, errUnknown("resource", t.exposed)
 	}
+	if rc.capability != nil && !rc.decision.Allowed {
+		return rc.denied(method)
+	}
 	c := t.conn
 	o := rc.callOptions(c)
 	if err := c.client.Connect(rc.ctx, o.Sign); err != nil {
-		return nil, upstreamErr(err)
+		return nil, upstreamErr(t.alias, err)
 	}
 	_, _, caps := c.client.Info()
 	ext := caps.Obj("extensions").Obj(wire.ExtSkills)
@@ -661,7 +750,7 @@ func (rc *reqCtx) forwardByURI(method string) (json.RawMessage, *wire.Error) {
 	defer cancel()
 	res, err := c.client.Call(ctx, method, params.Raw(), o)
 	if err != nil {
-		return nil, upstreamErr(err)
+		return nil, upstreamErr(t.alias, err)
 	}
 	obj := wire.MustObject(res)
 	switch method {
@@ -717,7 +806,7 @@ func (rc *reqCtx) complete() (json.RawMessage, *wire.Error) {
 	}
 	c, err := e.conn(rc.ctx, ent.server, rc.p.ID, rc.p.Profile)
 	if err != nil {
-		return nil, upstreamErr(err)
+		return nil, upstreamErr(alias, err)
 	}
 	o := rc.callOptions(c)
 	if !known && ref.String("type") == "ref/prompt" {
@@ -738,7 +827,7 @@ func (rc *reqCtx) complete() (json.RawMessage, *wire.Error) {
 	res, err := c.client.Call(ctx, "completion/complete", params.Raw(), o)
 	if err != nil {
 		e.record(rc.p, alias, "completion/complete", name, "error", start)
-		return nil, upstreamErr(err)
+		return nil, upstreamErr(alias, err)
 	}
 	e.record(rc.p, alias, "completion/complete", name, "ok", start)
 	return res, nil
@@ -788,7 +877,7 @@ func (rc *reqCtx) legacyClientModernUpstream(ctx context.Context, t *target, met
 		}
 		res, err := t.conn.client.Call(ctx, method, params.Raw(), o)
 		if err != nil {
-			return nil, upstreamErr(err)
+			return nil, upstreamErr(t.alias, err)
 		}
 		obj := wire.MustObject(res)
 		if obj.String("resultType") != "input_required" {

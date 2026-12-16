@@ -18,7 +18,10 @@ import (
 
 func testCatalog() *fakeCatalog {
 	return &fakeCatalog{servers: map[string]core.Server{
-		"files":   {Alias: "files", DisplayName: "Team files", Kind: core.KindGranted, Enabled: true},
+		"files": {Alias: "files", DisplayName: "Team files", Kind: core.KindGranted, Enabled: true, ToolGrants: core.ToolGrants{
+			Grants: []core.NamedGrant{{Name: "purge", Description: "Deletes files for good."}},
+			Tools:  map[string]string{"purge_all": "purge", "shred": "purge"},
+		}},
 		"gostore": {Alias: "gostore", DisplayName: "Doc Store", Kind: core.KindNebartva, Enabled: true},
 		"open":    {Alias: "open", Kind: core.KindOpen, Transport: core.TransportHTTP, URL: "https://open.example/mcp", Enabled: true},
 		"local":   {Alias: "local", Kind: core.KindOpen, Transport: core.TransportStdio, Enabled: true},
@@ -235,6 +238,47 @@ func TestValidationServerCapability(t *testing.T) {
 	checkAcceptable(t, got.response, agentHour)
 	if s := scopes(got.response.ApprovalOptions); s["session"] || !s["agent"] {
 		t.Fatalf("issuer options=%+v", got.response.ApprovalOptions)
+	}
+}
+
+func TestValidationNamedGrant(t *testing.T) {
+	handler := newTestClient(t, callbackAuthority).ValidationHandler(testCatalog())
+	got := callValidation(t, handler, testCallbackToken, validationBody("orbit", "ilekun.server", `{"server":"files","access":"purge"}`, sessionHour))
+	checkAcceptable(t, got.response, sessionHour)
+	if string(got.response.CanonicalPayload) != `{"server":"files","access":"purge"}` {
+		t.Fatalf("canonical %s", got.response.CanonicalPayload)
+	}
+	summary := got.response.Display.Summary
+	for _, want := range []string{"purge_all, shred", "Deletes files for good.", "Read and write grants don't cover"} {
+		if !strings.Contains(summary, want) {
+			t.Fatalf("summary %q lacks %q", summary, want)
+		}
+	}
+	var about map[string]any
+	_ = json.Unmarshal(got.response.AdditionalData, &about)
+	if about["grant"] != "purge" || about["server"] != "files" || len(about["tools"].([]any)) != 2 {
+		t.Fatalf("additional data %s", got.response.AdditionalData)
+	}
+	// Only the server's own grants are accepted, and only for it.
+	for _, payload := range []string{`{"server":"files","access":"admin"}`, `{"server":"open","access":"purge"}`} {
+		if got := callValidation(t, handler, testCallbackToken, validationBody("orbit", "ilekun.server", payload, sessionHour)); got.response.Valid || got.response.RejectionCode != "capability_invalid" {
+			t.Fatalf("%s: %+v", payload, got.response)
+		}
+	}
+}
+
+func TestNamedGrantDisplayCountsLongLists(t *testing.T) {
+	tools := make([]string, 200)
+	for i := range tools {
+		tools[i] = fmt.Sprintf("tool_number_%03d", i)
+	}
+	text := namedGrantDisplay("orbit", target{Alias: "files", DisplayName: "Team files"}, core.NamedGrant{Name: "purge", Description: "Deletes."}, tools, false)
+	if len(text.Summary) > maximumSummaryBytes || !strings.Contains(text.Summary, "200 tools, listed in the details") {
+		t.Fatalf("summary %q", text.Summary)
+	}
+	text = namedGrantDisplay("orbit", target{Alias: "gh", DisplayName: "GitHub"}, core.NamedGrant{Name: "extra", Description: "The rest."}, nil, true)
+	if !strings.Contains(text.Summary, "every tool the operator hasn't assigned another grant") {
+		t.Fatalf("catch-all summary %q", text.Summary)
 	}
 }
 

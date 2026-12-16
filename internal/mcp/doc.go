@@ -10,6 +10,16 @@
 // granted-kind server or a built-in needs, then calls Authenticate with it,
 // then checks assignment and the decision.
 //
+// On a granted-kind server every request that reads or changes upstream
+// state is checked: tools/call by the tool's readOnlyHint, prompts/get,
+// resources/read, resources/directory/read, skills/get, completion/complete
+// and tasks/get need read, tasks/update and tasks/cancel need write. Listing
+// and subscriptions need assignment only.
+//
+// Upstream HTTP redirects are never followed, so a server's credential
+// headers go only to its configured URL. Errors returned to agents name the
+// server's alias, never its URL, whose query may hold a secret.
+//
 // # Known limitations
 //
 //   - Background traffic toward a Nebartva-kind upstream (its legacy GET

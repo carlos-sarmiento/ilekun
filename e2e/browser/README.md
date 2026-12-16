@@ -16,8 +16,8 @@ checked), the sortable server table (with and without JavaScript, and by
 keyboard), the definition form's fields per kind and transport, credentials
 on the server page, tool listings including a Nebartva-kind server's listed
 by Ilekun as `ilekun.gateway` and a `granted` server's, whose tools need the
-grant their `readOnlyHint` says, with no per-tool override controls
-, principals and tokens (the reserved name
+grant their `readOnlyHint` says unless assigned another (a grant of the
+server's own is added, assigned a tool and removed), principals and tokens (the reserved name
 `gateway`), agents read from Nebartva (served by `fake_nebartva.py`),
 profiles (added, updated, removed, their URLs copied), the assignment
 matrix with a column per profile grouped with its principal (with and

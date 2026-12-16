@@ -747,6 +747,158 @@
         }
       }
     },
+    "/servers/{alias}/grants/add": {
+      "post": {
+        "operationId": "addGrant",
+        "summary": "Add a named grant to a granted server",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "alias",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {}
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Done; redirects to the updated page."
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Not allowed, or CSRF or origin check failed."
+          }
+        }
+      }
+    },
+    "/servers/{alias}/grants/remove": {
+      "post": {
+        "operationId": "removeGrant",
+        "summary": "Remove a granted server's named grant",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "alias",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {}
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Done; redirects to the updated page."
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Not allowed, or CSRF or origin check failed."
+          }
+        }
+      }
+    },
+    "/servers/{alias}/grants/tools": {
+      "post": {
+        "operationId": "setToolGrants",
+        "summary": "Set the grant each listed tool needs",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "alias",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {}
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Done; redirects to the updated page."
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Not allowed, or CSRF or origin check failed."
+          }
+        }
+      }
+    },
+    "/servers/{alias}/grants/unassigned": {
+      "post": {
+        "operationId": "setUnassigned",
+        "summary": "Set what a granted server's unassigned tools need",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "alias",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {}
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Done; redirects to the updated page."
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Not allowed, or CSRF or origin check failed."
+          }
+        }
+      }
+    },
     "/credentials": {
       "get": {
         "operationId": "getCredentials",

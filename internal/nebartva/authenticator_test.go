@@ -210,21 +210,18 @@ func TestAuthenticateTokenPrincipalWithCapability(t *testing.T) {
 		return inboundRequest(map[string][]string{"Authorization": {"Bearer " + testBearer}})
 	}
 
-	// A write grant covers a read, so a denied read is asked again as write.
-	in, decision, err := auth.Authenticate(context.Background(), r(), inboundBody, readCapability)
-	if err != nil || !decision.Allowed || in.Principal != tokenPrincipal || len(fake.Calls()) != 2 {
+	// Grants don't overlap: a write grant doesn't cover a read, so a
+	// denied read is asked once and stays denied.
+	_, decision, err := auth.Authenticate(context.Background(), r(), inboundBody, readCapability)
+	if err != nil || decision.Allowed || decision.Reason != "no_matching_grant" || len(fake.Calls()) != 1 {
 		t.Fatalf("decision=%+v err=%v calls=%d", decision, err, len(fake.Calls()))
 	}
-	first, second := fake.Calls()[0], fake.Calls()[1]
-	if string(first.Body["request_attestation"]) == string(second.Body["request_attestation"]) {
-		t.Fatal("the write ask reused the read attestation")
+	in, decision, err := auth.Authenticate(context.Background(), r(), inboundBody, writeServerCapability)
+	if err != nil || !decision.Allowed || in.Principal != tokenPrincipal || len(fake.Calls()) != 2 {
+		t.Fatalf("write ask: decision=%+v err=%v calls=%d", decision, err, len(fake.Calls()))
 	}
 
 	fake.respond = func(fakeCall) (int, string, any) { return deny("no_matching_grant") }
-	_, decision, err = auth.Authenticate(context.Background(), r(), inboundBody, readCapability)
-	if err != nil || decision.Allowed || decision.Reason != "no_matching_grant" {
-		t.Fatalf("decision=%+v err=%v", decision, err)
-	}
 	calls := len(fake.Calls())
 	_, decision, err = auth.Authenticate(context.Background(), r(), inboundBody, writeServerCapability)
 	if err != nil || decision.Allowed || len(fake.Calls()) != calls+1 {

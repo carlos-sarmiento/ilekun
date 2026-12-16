@@ -374,6 +374,16 @@ table.tools th.access { width: 130px; }
 .ro { color: var(--green); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .access-read { color: var(--green); border-color: var(--green); background: var(--panel); }
 .access-write { color: var(--amber); border-color: var(--amber); background: var(--panel); }
+.access-named { color: var(--red, var(--amber)); border-color: currentColor; background: var(--panel); }
+table.tools th.access { width: 170px; }
+table.tools select { max-width: 100%; }
+.grants { margin-bottom: 14px; }
+.add-grant { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.add-grant input[name="description"] { flex: 1 1 22em; }
+.unassigned { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 12px; }
+table.tools th.pick, table.tools td.pick { width: 1%; }
+.tool-grants-foot { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.tool-grants-foot .bulk { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 
 /* ---------- credentials ---------- */
 

@@ -156,7 +156,7 @@ func TestServerToolRefusals(t *testing.T) {
 		{"install_server", `{"description":"Test MCP server.","server":"docs","kind":"open","transport":"stdio","url":""}`, "operator UI"},
 		{"install_server", `{"description":"Test MCP server.","server":"docs","kind":"open","transport":"stdio","command":["sh"]}`, "operator UI"},
 		{"update_server", `{"server":"web","transport":"stdio"}`, "operator UI"},
-		{"update_server", `{"server":"local","display_name":"Local"}`, "signing and credential keys"},
+		{"update_server", `{"server":"local","display_name":"Local"}`, "stdio-isolation.md"},
 		{"update_server", `{"server":"local","url":"https://x.example/mcp","transport":"http"}`, "operator UI"},
 		{"update_server", `{"server":"web","transport":"carrier-pigeon"}`, "only http servers"},
 		{"update_server", `{"server":"ghost","enabled":true}`, "does not exist"},
@@ -520,6 +520,57 @@ func TestGetServer(t *testing.T) {
 			t.Fatalf("get_server leaked a value: %s", out)
 		}
 	}
+}
+
+func TestUpdateServerToolGrants(t *testing.T) {
+	s, st := setup(t)
+	raw := mustCall(t, s, "update_server", `{"server":"web","tool_grants":{"grants":[{"name":"publish","description":"Posts in public."}],"tools":{"post":"publish","search":"write"}}}`)
+	if !strings.Contains(raw, `"name":"publish"`) {
+		t.Fatalf("update: %s", raw)
+	}
+	var got struct {
+		Server serverDetail `json:"server"`
+	}
+	r, _ := call(t, s, codex, "get_server", `{"server":"web"}`)
+	if err := json.Unmarshal(r.StructuredContent, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Server.ToolGrants == nil || got.Server.ToolGrants.Tools["post"] != "publish" {
+		t.Fatalf("policy %+v", got.Server.ToolGrants)
+	}
+	if got.Server.Tools.Tools[0].Access != "publish" || got.Server.Tools.Tools[1].Access != "write" {
+		t.Fatalf("tools %+v", got.Server.Tools.Tools)
+	}
+	// Both fields are required, and an invalid policy is refused whole.
+	for _, args := range []string{
+		`{"server":"web","tool_grants":{"grants":[]}}`,
+		`{"server":"web","tool_grants":{"grants":[],"tools":{"post":"nope"}}}`,
+		`{"server":"web","tool_grants":{"grants":[{"name":"read","description":"x"}],"tools":{}}}`,
+	} {
+		if r, raw := call(t, s, codex, "update_server", args); !r.IsError {
+			t.Fatalf("%s accepted: %s", args, raw)
+		}
+	}
+	if srv, _, _ := st.Server(ctx, "web"); srv.ToolGrants.Tools["post"] != "publish" {
+		t.Fatalf("refused calls changed the policy: %+v", srv.ToolGrants)
+	}
+	// Moving off granted drops the policy.
+	mustCall(t, s, "update_server", `{"server":"web","kind":"open"}`)
+	if srv, _, _ := st.Server(ctx, "web"); !srv.ToolGrants.Empty() {
+		t.Fatalf("an open server kept a policy: %+v", srv.ToolGrants)
+	}
+	mustCall(t, s, "update_server", `{"server":"web","kind":"granted"}`)
+	// Closed by default, with one tool opened to read.
+	mustCall(t, s, "update_server", `{"server":"web","tool_grants":{"grants":[],"tools":{"search":"read"},"unassigned":"closed"}}`)
+	r, _ = call(t, s, codex, "get_server", `{"server":"web"}`)
+	got.Server = serverDetail{}
+	if err := json.Unmarshal(r.StructuredContent, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Server.ToolGrants.Unassigned != "closed" || got.Server.Tools.Tools[0].Access != "closed" || got.Server.Tools.Tools[1].Access != "read" {
+		t.Fatalf("closed policy %+v %+v", got.Server.ToolGrants, got.Server.Tools.Tools)
+	}
+	mustCall(t, s, "update_server", `{"server":"web","tool_grants":{"grants":[],"tools":{}}}`)
 }
 
 func mustCall(t *testing.T, s *Server, name, args string) string {

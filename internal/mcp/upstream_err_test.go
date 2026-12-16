@@ -23,7 +23,7 @@ import (
 // message and, with its grant_request, as data.
 func TestUpstreamErrReportsGrantRefusal(t *testing.T) {
 	body := `{"error":{"code":"nebartva_grant_required","grant_request":{"payload":{"resource":"notify","topic":"alerts"},"scope":"session","service":"notify","standing":false,"ttl_seconds":86400,"type":"notify.topic.publish"},"message":"a Nebartva grant for notify.topic.publish is required (reason: no_matching_grant)","reason":"no_matching_grant"}}`
-	got := upstreamErr(fmt.Errorf("call: %w", &upstream.HTTPError{Status: 403, Body: body, Refusal: body}))
+	got := upstreamErr("srv", fmt.Errorf("call: %w", &upstream.HTTPError{Status: 403, Body: body, Refusal: body}))
 	if got.Message != body {
 		t.Fatalf("message = %q, want the original error %q", got.Message, body)
 	}
@@ -56,7 +56,7 @@ var shopCatalogGrant = map[string]any{
 // message, with every grant field it needs left intact in the data too.
 func TestUpstreamErrForwardsOriginalRefusal(t *testing.T) {
 	grant := shopCatalogGrant
-	got := upstreamErr(&upstream.HTTPError{Status: 403, Body: shopCatalogDenial[:512], Refusal: shopCatalogDenial})
+	got := upstreamErr("srv", &upstream.HTTPError{Status: 403, Body: shopCatalogDenial[:512], Refusal: shopCatalogDenial})
 	if got.Message != shopCatalogDenial {
 		t.Fatalf("message = %q, want the original error %q", got.Message, shopCatalogDenial)
 	}
@@ -84,7 +84,7 @@ func TestUpstreamErrKeepsEveryRefusalField(t *testing.T) {
 	indented := "{\n  \"error\": {\n    \"code\": \"grant_required\",\n    \"message\": \"a standing Nebartva grant is required\",\n" +
 		"    \"service\": \"afterglow\",\n    \"type\": \"afterglow.access\",\n    \"payload\": {\"resource\": \"afterglow\"},\n" +
 		"    \"scope\": \"agent\",\n    \"standing\": true,\n    \"reason\": \"no_matching_grant\"\n  }\n}"
-	got := upstreamErr(&upstream.HTTPError{Status: 403, Body: indented, Refusal: indented})
+	got := upstreamErr("srv", &upstream.HTTPError{Status: 403, Body: indented, Refusal: indented})
 	want := `{"error":{"code":"grant_required","message":"a standing Nebartva grant is required","service":"afterglow","type":"afterglow.access","payload":{"resource":"afterglow"},"scope":"agent","standing":true,"reason":"no_matching_grant"}}`
 	if got.Message != want {
 		t.Fatalf("message = %q, want %q", got.Message, want)
@@ -96,7 +96,7 @@ func TestUpstreamErrKeepsEveryRefusalField(t *testing.T) {
 
 // A refusal that is not JSON reaches the agent as the text the server sent, with no data.
 func TestUpstreamErrRefusalWithoutJSON(t *testing.T) {
-	got := upstreamErr(&upstream.HTTPError{Status: 401, Body: "unauthorized"})
+	got := upstreamErr("srv", &upstream.HTTPError{Status: 401, Body: "unauthorized"})
 	if got.Message != "unauthorized" || got.Data != nil {
 		t.Fatalf("got %q with data %s", got.Message, got.Data)
 	}
@@ -106,7 +106,7 @@ func TestUpstreamErrRefusalWithoutJSON(t *testing.T) {
 // message says it was cut rather than passing a prefix off as the whole error.
 func TestUpstreamErrMarksCutPreview(t *testing.T) {
 	preview := strings.Repeat("x", upstream.ErrorPreviewBytes)
-	got := upstreamErr(&upstream.HTTPError{Status: 403, Body: preview})
+	got := upstreamErr("srv", &upstream.HTTPError{Status: 403, Body: preview})
 	want := preview + " [cut: only the first 512 bytes of this upstream error were kept]"
 	if got.Message != want || got.Data != nil {
 		t.Fatalf("got %q with data %s", got.Message, got.Data)
@@ -115,17 +115,17 @@ func TestUpstreamErrMarksCutPreview(t *testing.T) {
 
 // An empty refusal has no words to pass on, so the message names the status.
 func TestUpstreamErrEmptyRefusal(t *testing.T) {
-	got := upstreamErr(&upstream.HTTPError{Status: 403})
+	got := upstreamErr("srv", &upstream.HTTPError{Status: 403})
 	if got.Message != "upstream refused the request (HTTP 403)" || got.Data != nil {
 		t.Fatalf("got %q with data %s", got.Message, got.Data)
 	}
 }
 
 func TestUpstreamErrFailuresStayUnavailable(t *testing.T) {
-	if got := upstreamErr(&upstream.HTTPError{Status: 502, Body: "bad gateway"}); !strings.HasPrefix(got.Message, "upstream unavailable:") {
+	if got := upstreamErr("srv", &upstream.HTTPError{Status: 502, Body: "bad gateway"}); !strings.HasPrefix(got.Message, "upstream unavailable:") {
 		t.Fatalf("5xx message = %q", got.Message)
 	}
-	if got := upstreamErr(context.DeadlineExceeded); got.Message != "upstream timed out" {
+	if got := upstreamErr("srv", context.DeadlineExceeded); got.Message != "upstream timed out" {
 		t.Fatalf("timeout message = %q", got.Message)
 	}
 }

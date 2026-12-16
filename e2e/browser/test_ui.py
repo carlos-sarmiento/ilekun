@@ -1164,28 +1164,41 @@ def test_disable_and_enable_from_list_and_detail(page: Page):
     wait_health(page, {"web": "healthy", "ghost": "down"})
 
 
-def test_granted_server_tools_follow_read_only_hints(page: Page):
-    """No per-tool access overrides. A granted server's tool needs a
-    read grant exactly when its readOnlyHint says read-only."""
+def test_granted_server_tool_grants(page: Page):
+    """A granted server's unassigned tool needs a read grant exactly when
+    its readOnlyHint says read-only; the operator can add a grant of the
+    server's own and assign tools to it."""
     add_server(page, "graded", "Graded", kind="granted", url=WEB_URL)
     expect(page.locator("#overrides")).to_have_count(0)
-    expect(page.get_by_role("button", name="Add override")).to_have_count(0)
     page.get_by_role("button", name="Check now").click()
     flash_ok(page, "Checked.")
     open_tools(page)
     expect(page.locator("#grant-rule")).to_contain_text("readOnlyHint")
     expect(page.locator("#tools thead th")).to_have_text(["Tool", "Description", "Grant needed"])
-    expect(page.locator("#tools select")).to_have_count(0)
-    expect(page.locator("#tools form")).to_have_count(0)
     rows = page.locator("#tools tbody tr")
     expect(rows).not_to_have_count(0)
     for i in range(rows.count()):
         r = rows.nth(i)
         want = "read" if r.locator(".ro").count() else "write"
-        expect(r.locator('td[data-label="Grant needed"] .pk')).to_have_text(want)
-    readonly = rows.filter(has=page.locator(".tool-name", has_text=re.compile(r"^readonly$")))
-    expect(readonly.locator('td[data-label="Grant needed"] .pk')).to_have_text("read")
+        expect(r.locator('td[data-label="Grant needed"] select option:checked')).to_have_text("unassigned: " + want)
     shot(page, "server-granted-tools")
+
+    grants = page.locator("#grants")
+    grants.get_by_label("Grant name").fill("danger")
+    grants.get_by_label("What the grant allows").fill("Echoes anything back.")
+    grants.get_by_role("button", name="Add grant").click()
+    flash_ok(page, "Saved.")
+    expect(page.locator("#grant-danger")).to_contain_text("Echoes anything back.")
+    open_tools(page)
+    readonly = page.locator("#tools tbody tr").filter(has=page.locator(".tool-name", has_text=re.compile(r"^readonly$")))
+    readonly.locator("select").select_option("danger")
+    page.get_by_role("button", name="Save tool grants").click()
+    flash_ok(page, "Saved.")
+    expect(page.locator("#grant-danger")).to_contain_text("1 tool")
+    shot(page, "server-granted-grants")
+    page.get_by_role("button", name="Remove danger").click()
+    flash_ok(page, "Saved.")
+    expect(page.locator("#grant-danger")).to_have_count(0)
     # The old endpoint is gone, even for a request that passes the CSRF
     # and origin checks.
     csrf = page.locator('input[name="csrf"]').first.get_attribute("value")
