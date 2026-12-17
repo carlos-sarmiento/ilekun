@@ -1,8 +1,8 @@
 cloud.google.com/go/compute/metadata v0.3.0 h1:Tz+eQXMEqDIKRsmY3cHTL6FVaynIjX2QxYC4trgAKZc=
 cloud.google.com/go/compute/metadata v0.3.0/go.mod h1:zFmK7XCadkQkj6TtorcaGlCW1hT1fIilQDwofLpJ20k=
-github.com/carlos-sarmiento/nebartva/go/nebartvaresource v1.5.0 h1:fVagrFOMymUN5xH87yFqLhIcrXujyK5meX+joP3+GVQ=
+github.com/carlos-sarmiento/nebartva/go/nebartvaresource v1.5.0 h1:bxgWPhZtVH+okLvUYc8q2eY5E7mm+r5rNLvw3wrEae8=
 github.com/carlos-sarmiento/nebartva/go/nebartvaresource v1.5.0/go.mod h1:2iYINdi6f8RiWdMwTGJVeWzbX2wkcRQx2l5M7AdfBGM=
-github.com/carlos-sarmiento/nebartva/pkg/filetransfers v0.20261111.1 h1:5keHJYJ/Akps2Q+j268cZkdbogKBFQnIvmFzkAHAlAk=
+github.com/carlos-sarmiento/nebartva/pkg/filetransfers v0.20261111.1 h1:aC23Vcz4dLKSk3/awI/3GgK/eLWtDApedxShCo8DHUA=
 github.com/carlos-sarmiento/nebartva/pkg/filetransfers v0.20261111.1/go.mod h1:At9ezNeUwlK78ffSBiHUHFHbomINX2V0IM89oNF2BpI=
 github.com/dlclark/regexp2 v1.11.0 h1:G/nrcoOa7ZXlpoa/91N3X7mM3r8eIlMBBJZvsz/mxKI=
 github.com/dlclark/regexp2 v1.11.0/go.mod h1:DHkYz0B9wPfa6wondMfaivmHpzrQ3v9q8cnmRbL6yW8=
