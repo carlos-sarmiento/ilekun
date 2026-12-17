@@ -18,7 +18,7 @@ var upstreamBody = []byte(`{"jsonrpc":"2.0","id":7,"method":"tools/call","params
 
 func upstreamRequest(t *testing.T) *http.Request {
 	t.Helper()
-	r, err := http.NewRequest(http.MethodPost, "https://gostore.example.test/mcp/v2?tenant=a", bytes.NewReader(upstreamBody))
+	r, err := http.NewRequest(http.MethodPost, "https://inventory.example.test/mcp/v2?tenant=a", bytes.NewReader(upstreamBody))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,20 +30,20 @@ func upstreamRequest(t *testing.T) *http.Request {
 // agentInbound is an agent inbound request client has verified.
 func agentInbound(t *testing.T, client *Client) core.Inbound {
 	in := core.Inbound{
-		Principal:   core.Principal{Kind: core.PrincipalAgent, ID: "orbit", RuntimeID: "agent-host"},
-		Attestation: agentAttestation(t, "orbit", "agent-host", "ilekun", inboundBinding(), testNow.Unix()),
+		Principal:   core.Principal{Kind: core.PrincipalAgent, ID: "agent-b", RuntimeID: "agent-runtime"},
+		Attestation: agentAttestation(t, "agent-b", "agent-runtime", "ilekun", inboundBinding(), testNow.Unix()),
 	}
 	client.verified.add(in.Attestation, testNow.Unix()+30, testNow)
 	return in
 }
 
 func TestAttestUpstreamRelaysOnlyVerifiedInbound(t *testing.T) {
-	fake := newFakeNebartva(t, func(fakeCall) (int, string, any) { return authenticated("orbit") })
+	fake := newFakeNebartva(t, func(fakeCall) (int, string, any) { return authenticated("agent-b") })
 	client := newTestClient(t, fake.server.URL)
 	auth := NewAuthenticator(client, &fakeTokens{})
-	attestation := agentAttestation(t, "orbit", "agent-host", "ilekun", inboundBinding(), testNow.Unix())
-	forged := core.Inbound{Principal: core.Principal{Kind: core.PrincipalAgent, ID: "orbit", RuntimeID: "agent-host"}, Attestation: attestation}
-	if _, err := client.AttestUpstream(context.Background(), forged, "gostore", upstreamRequest(t), upstreamBody); !errors.Is(err, ErrInboundUnverified) {
+	attestation := agentAttestation(t, "agent-b", "agent-runtime", "ilekun", inboundBinding(), testNow.Unix())
+	forged := core.Inbound{Principal: core.Principal{Kind: core.PrincipalAgent, ID: "agent-b", RuntimeID: "agent-runtime"}, Attestation: attestation}
+	if _, err := client.AttestUpstream(context.Background(), forged, "inventory", upstreamRequest(t), upstreamBody); !errors.Is(err, ErrInboundUnverified) {
 		t.Fatalf("unverified inbound: %v", err)
 	}
 
@@ -55,33 +55,33 @@ func TestAttestUpstreamRelaysOnlyVerifiedInbound(t *testing.T) {
 	if _, _, err := auth.Authenticate(context.Background(), request, inboundBody, nil); !errors.Is(err, core.ErrUnauthenticated) {
 		t.Fatal(err)
 	}
-	if _, err := client.AttestUpstream(context.Background(), forged, "gostore", upstreamRequest(t), upstreamBody); !errors.Is(err, ErrInboundUnverified) {
+	if _, err := client.AttestUpstream(context.Background(), forged, "inventory", upstreamRequest(t), upstreamBody); !errors.Is(err, ErrInboundUnverified) {
 		t.Fatalf("after a rejected authentication: %v", err)
 	}
 
-	fake.respond = func(fakeCall) (int, string, any) { return authenticated("orbit") }
+	fake.respond = func(fakeCall) (int, string, any) { return authenticated("agent-b") }
 	in, _, err := auth.Authenticate(context.Background(), inboundRequest(map[string][]string{"Nebartva-Request": {attestation}}), inboundBody, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := client.AttestUpstream(context.Background(), in, "gostore", upstreamRequest(t), upstreamBody); err != nil {
+	if _, err := client.AttestUpstream(context.Background(), in, "inventory", upstreamRequest(t), upstreamBody); err != nil {
 		t.Fatalf("verified inbound: %v", err)
 	}
 
 	// A grant denial still verified and consumed the attestation, and named
 	// the caller.
-	denied := agentAttestation(t, "orbit", "agent-host", "ilekun", inboundBinding(), testNow.Unix())
-	fake.respond = func(fakeCall) (int, string, any) { return denyFor("no_matching_grant", "orbit") }
+	denied := agentAttestation(t, "agent-b", "agent-runtime", "ilekun", inboundBinding(), testNow.Unix())
+	fake.respond = func(fakeCall) (int, string, any) { return denyFor("no_matching_grant", "agent-b") }
 	in, _, err = auth.Authenticate(context.Background(), inboundRequest(map[string][]string{"Nebartva-Request": {denied}}), inboundBody, readCapability)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := client.AttestUpstream(context.Background(), in, "gostore", upstreamRequest(t), upstreamBody); err != nil {
+	if _, err := client.AttestUpstream(context.Background(), in, "inventory", upstreamRequest(t), upstreamBody); err != nil {
 		t.Fatalf("verified by authorize: %v", err)
 	}
 	// A different runtime than the verified one is refused.
 	in.Principal.RuntimeID = "other"
-	if _, err := client.AttestUpstream(context.Background(), in, "gostore", upstreamRequest(t), upstreamBody); err == nil {
+	if _, err := client.AttestUpstream(context.Background(), in, "inventory", upstreamRequest(t), upstreamBody); err == nil {
 		t.Fatal("runtime mismatch relayed")
 	}
 }
@@ -105,7 +105,7 @@ func TestVerifiedSetExpires(t *testing.T) {
 func TestAttestUpstreamRelaysAgents(t *testing.T) {
 	client := newTestClient(t, "https://nebartva.example.test")
 	in := agentInbound(t, client)
-	token, err := client.AttestUpstream(context.Background(), in, "gostore", upstreamRequest(t), upstreamBody)
+	token, err := client.AttestUpstream(context.Background(), in, "inventory", upstreamRequest(t), upstreamBody)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +115,7 @@ func TestAttestUpstreamRelaysAgents(t *testing.T) {
 	var claims mint.RelayedAttestationClaims
 	decodeInto(t, verifyToken(t, token, client.PublicKey(), mint.RelayedAttestationType), &claims)
 	want := mint.NewBinding("POST", "/mcp/v2?tenant=a", "application/json", "idem-up", upstreamBody)
-	if claims.Version != mint.RelayedAttestationVersion || claims.RelayID != "ilekun" || claims.ServiceID != "gostore" || claims.Inbound != in.Attestation {
+	if claims.Version != mint.RelayedAttestationVersion || claims.RelayID != "ilekun" || claims.ServiceID != "inventory" || claims.Inbound != in.Attestation {
 		t.Fatalf("claims=%+v", claims)
 	}
 	if claims.Request.PathQuery != want.PathQuery || claims.Request.BodySHA256 != want.BodySHA256 || claims.Request.IdempotencyKey != "idem-up" || claims.Request.Headers["content-type"] != "application/json" {
@@ -124,18 +124,18 @@ func TestAttestUpstreamRelaysAgents(t *testing.T) {
 	if claims.IssuedAt != testNow.Unix() || claims.ExpiresAt != testNow.Unix()+attestationLifetime || len(claims.JTI) < 22 {
 		t.Fatalf("window=%d..%d jti=%q", claims.IssuedAt, claims.ExpiresAt, claims.JTI)
 	}
-	again, _ := client.AttestUpstream(context.Background(), in, "gostore", upstreamRequest(t), upstreamBody)
+	again, _ := client.AttestUpstream(context.Background(), in, "inventory", upstreamRequest(t), upstreamBody)
 	if again == token {
 		t.Fatal("two relayed attestations share a jti")
 	}
 
 	// Inside the inbound attestation's 30 seconds, and not after.
 	client.now = func() time.Time { return testNow.Add(29 * time.Second) }
-	if _, err := client.AttestUpstream(context.Background(), in, "gostore", upstreamRequest(t), upstreamBody); err != nil {
+	if _, err := client.AttestUpstream(context.Background(), in, "inventory", upstreamRequest(t), upstreamBody); err != nil {
 		t.Fatalf("within the window: %v", err)
 	}
 	client.now = func() time.Time { return testNow.Add(30 * time.Second) }
-	if _, err := client.AttestUpstream(context.Background(), in, "gostore", upstreamRequest(t), upstreamBody); !errors.Is(err, ErrInboundExpired) {
+	if _, err := client.AttestUpstream(context.Background(), in, "inventory", upstreamRequest(t), upstreamBody); !errors.Is(err, ErrInboundExpired) {
 		t.Fatalf("expired inbound: %v", err)
 	}
 }
@@ -202,11 +202,11 @@ func TestAttestUpstreamRejects(t *testing.T) {
 	client := newTestClient(t, "https://nebartva.example.test")
 	in := agentInbound(t, client)
 	other := in
-	other.Principal.ID = "fossil"
+	other.Principal.ID = "agent-a"
 	missing := in
 	missing.Attestation = ""
 	foreign := in
-	foreign.Attestation = agentAttestation(t, "orbit", "agent-host", "gostore", inboundBinding(), testNow.Unix())
+	foreign.Attestation = agentAttestation(t, "agent-b", "agent-runtime", "inventory", inboundBinding(), testNow.Unix())
 	unknown := in
 	unknown.Principal.Kind = "robot"
 	badToken := core.Inbound{Principal: core.Principal{Kind: core.PrincipalToken, ID: "claude"}}
@@ -217,15 +217,15 @@ func TestAttestUpstreamRejects(t *testing.T) {
 		service string
 		req     *http.Request
 	}{
-		"principal mismatch":  {other, "gostore", upstreamRequest(t)},
-		"no attestation":      {missing, "gostore", upstreamRequest(t)},
-		"foreign audience":    {foreign, "gostore", upstreamRequest(t)},
-		"unknown kind":        {unknown, "gostore", upstreamRequest(t)},
-		"bad token principal": {badToken, "gostore", upstreamRequest(t)},
+		"principal mismatch":  {other, "inventory", upstreamRequest(t)},
+		"no attestation":      {missing, "inventory", upstreamRequest(t)},
+		"foreign audience":    {foreign, "inventory", upstreamRequest(t)},
+		"unknown kind":        {unknown, "inventory", upstreamRequest(t)},
+		"bad token principal": {badToken, "inventory", upstreamRequest(t)},
 		"own service":         {in, "ilekun", upstreamRequest(t)},
-		"invalid service":     {in, "Gostore", upstreamRequest(t)},
-		"no request":          {in, "gostore", nil},
-		"duplicate header":    {in, "gostore", duplicate},
+		"invalid service":     {in, "Inventory", upstreamRequest(t)},
+		"no request":          {in, "inventory", nil},
+		"duplicate header":    {in, "inventory", duplicate},
 	}
 	for name, test := range cases {
 		if _, err := client.AttestUpstream(context.Background(), test.in, test.service, test.req, upstreamBody); err == nil {
@@ -233,20 +233,20 @@ func TestAttestUpstreamRejects(t *testing.T) {
 		}
 	}
 	unconfigured := newTestClient(t, "")
-	if _, err := unconfigured.AttestUpstream(context.Background(), in, "gostore", upstreamRequest(t), upstreamBody); !errors.Is(err, core.ErrNebartvaUnavailable) {
+	if _, err := unconfigured.AttestUpstream(context.Background(), in, "inventory", upstreamRequest(t), upstreamBody); !errors.Is(err, core.ErrNebartvaUnavailable) {
 		t.Fatalf("unconfigured: %v", err)
 	}
 }
 
 func TestAttestUpstreamSignsForTokenPrincipals(t *testing.T) {
 	client := newTestClient(t, "https://nebartva.example.test")
-	token, err := client.AttestUpstream(context.Background(), core.Inbound{Principal: tokenPrincipal}, "gostore", upstreamRequest(t), upstreamBody)
+	token, err := client.AttestUpstream(context.Background(), core.Inbound{Principal: tokenPrincipal}, "inventory", upstreamRequest(t), upstreamBody)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var claims mint.RequestAttestationClaims
 	decodeInto(t, verifyToken(t, token, client.PublicKey(), mint.RequestAttestationType), &claims)
-	if claims.SignerID != "ilekun" || claims.ServiceID != "gostore" || claims.Request.PathQuery != "/mcp/v2?tenant=a" || claims.Request.IdempotencyKey != "idem-up" || claims.ExpiresAt-claims.IssuedAt != attestationLifetime {
+	if claims.SignerID != "ilekun" || claims.ServiceID != "inventory" || claims.Request.PathQuery != "/mcp/v2?tenant=a" || claims.Request.IdempotencyKey != "idem-up" || claims.ExpiresAt-claims.IssuedAt != attestationLifetime {
 		t.Fatalf("claims=%+v", claims)
 	}
 	var local mint.LocalSessionClaims
@@ -275,7 +275,7 @@ func TestAuthorityHeaders(t *testing.T) {
 	if len(header) != 2 {
 		t.Fatalf("headers=%v", header)
 	}
-	if _, err := client.AuthorityHeaders(context.Background(), core.Principal{Kind: core.PrincipalAgent, ID: "orbit"}); err == nil {
+	if _, err := client.AuthorityHeaders(context.Background(), core.Principal{Kind: core.PrincipalAgent, ID: "agent-b"}); err == nil {
 		t.Fatal("signed for an agent")
 	}
 	if _, err := newTestClient(t, "").AuthorityHeaders(context.Background(), tokenPrincipal); !errors.Is(err, core.ErrNebartvaUnavailable) {
@@ -294,17 +294,17 @@ func TestAgentAuthorityCall(t *testing.T) {
 		if call.Path == "/mcp" {
 			return 200, "application/json", `{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"state\":\"pending\"}"}]}}`
 		}
-		return authenticated("orbit")
+		return authenticated("agent-b")
 	})
 	client := newTestClient(t, fake.server.URL)
 	auth := NewAuthenticator(client, &fakeTokens{})
 	grantTools := nebartvaproxy.New(client, fake.server.Client())
-	attestation := agentAttestation(t, "orbit", "agent-host", "ilekun", inboundBinding(), testNow.Unix())
-	arguments := json.RawMessage(`{"purpose":"read mail","service":"gostore","type":"gostore.read","payload":{},"scope":"session"}`)
+	attestation := agentAttestation(t, "agent-b", "agent-runtime", "ilekun", inboundBinding(), testNow.Unix())
+	arguments := json.RawMessage(`{"purpose":"read mail","service":"inventory","type":"inventory.read","payload":{},"scope":"session"}`)
 
 	// Ilekun never relays an inbound attestation Nebartva hasn't consumed
 	// for it, so nothing reaches the authority.
-	forged := core.Inbound{Principal: core.Principal{Kind: core.PrincipalAgent, ID: "orbit", RuntimeID: "agent-host"}, Attestation: attestation}
+	forged := core.Inbound{Principal: core.Principal{Kind: core.PrincipalAgent, ID: "agent-b", RuntimeID: "agent-runtime"}, Attestation: attestation}
 	if _, err := grantTools.Call(context.Background(), forged, "request_grant", arguments); !errors.Is(err, ErrInboundUnverified) {
 		t.Fatalf("unconsumed inbound: %v", err)
 	}
@@ -348,7 +348,7 @@ func TestAgentAuthorityCall(t *testing.T) {
 // naming its approval channel, which Nebartva reads on the authority relay,
 // is accepted and relayed like any other.
 func TestInboundWithApprovalChannel(t *testing.T) {
-	local, err := mint.LocalSession(testKey("agent"), mint.LocalSessionClaims{AgentID: "orbit", SessionID: "agent-session", RuntimeID: "agent-host",
+	local, err := mint.LocalSession(testKey("agent"), mint.LocalSessionClaims{AgentID: "agent-b", SessionID: "agent-session", RuntimeID: "agent-runtime",
 		IssuedAt: testNow.Unix(), ExpiresAt: testNow.Unix() + 300, ApprovalChannel: &mint.Channel{Adapter: "ikat", Target: "session-1"}})
 	if err != nil {
 		t.Fatal(err)
@@ -363,7 +363,7 @@ func TestInboundWithApprovalChannel(t *testing.T) {
 	if err != nil || claims.Local.ApprovalChannel == nil || claims.Local.ApprovalChannel.Adapter != "ikat" {
 		t.Fatalf("claims=%+v err=%v", claims.Local, err)
 	}
-	fake := newFakeNebartva(t, func(fakeCall) (int, string, any) { return authenticated("orbit") })
+	fake := newFakeNebartva(t, func(fakeCall) (int, string, any) { return authenticated("agent-b") })
 	client := newTestClient(t, fake.server.URL)
 	in, _, err := NewAuthenticator(client, &fakeTokens{}).Authenticate(context.Background(), inboundRequest(map[string][]string{"Nebartva-Request": {attestation}}), inboundBody, nil)
 	if err != nil {

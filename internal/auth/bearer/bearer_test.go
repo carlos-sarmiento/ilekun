@@ -20,7 +20,7 @@ func (d directory) ResolveToken(_ context.Context, token string) (core.Principal
 
 const good = "ilk_goodgoodgoodgoodgoodgoodgoodgoodgoodgoodgoo"
 
-var principal = core.Principal{Kind: core.PrincipalToken, ID: "ilekun.cobalt", RuntimeID: "ilekun", TokenID: "tok_1"}
+var principal = core.Principal{Kind: core.PrincipalToken, ID: "ilekun.workstation", RuntimeID: "ilekun", TokenID: "tok_1"}
 
 func request(headers ...string) *http.Request {
 	r := httptest.NewRequest(http.MethodPost, "/mcp?x=1", strings.NewReader("{}"))

@@ -6,7 +6,7 @@
   <form method="post" action="/principals" class="row">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <label>Name <span class="hint"><code>[a-z0-9-]</code>, at most {{.Data.MaxName}} characters; <code>gateway</code> is reserved.</span>
-      <input name="name" required pattern="[a-z0-9\-]{1,64}" maxlength="{{.Data.MaxName}}" class="mono" autocomplete="off" placeholder="clover-laptop"></label>
+      <input name="name" required pattern="[a-z0-9\-]{1,64}" maxlength="{{.Data.MaxName}}" class="mono" autocomplete="off" placeholder="dev-laptop"></label>
     <button type="submit" class="primary">Create and show token</button>
   </form>
   {{if .Data.Principals}}

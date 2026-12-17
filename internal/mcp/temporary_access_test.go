@@ -329,7 +329,7 @@ func TestTemporaryAccessAgentAndTokenIsolation(t *testing.T) {
 	if eng.TemporaryActive(agent, srv) {
 		t.Fatal("different principal kind shared activation")
 	}
-	agent.ID = "fossil"
+	agent.ID = "agent-a"
 	e.cat.Assign(agent.ID, "access")
 	if _, err := eng.ActivateTemporary(ctxT(t), agent, srv, core.Decision{Allowed: true, GrantID: "agent-grant"}); err != nil {
 		t.Fatal(err)

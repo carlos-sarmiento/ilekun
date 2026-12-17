@@ -45,7 +45,7 @@ var fakeTransports sync.Map
 
 // testPrincipal is the principal a fake authority verifies for agentID.
 func testPrincipal(agentID string) map[string]string {
-	runtime := "agent-host"
+	runtime := "agent-runtime"
 	if strings.HasPrefix(agentID, "ilekun.") {
 		runtime = "ilekun"
 	}
@@ -180,7 +180,7 @@ func decodeInto(t *testing.T, data []byte, value any) {
 	}
 }
 
-// agentAttestation mints what a agent-harness agent's local signer sends.
+// agentAttestation mints what an agent runtime's local signer sends.
 func agentAttestation(t *testing.T, agentID, runtimeID, audience string, binding mint.RequestBinding, now int64) string {
 	t.Helper()
 	local, err := mint.LocalSession(testKey("agent"), mint.LocalSessionClaims{AgentID: agentID, SessionID: "agent-session", RuntimeID: runtimeID, IssuedAt: now, ExpiresAt: now + 300})
@@ -212,7 +212,7 @@ func (f *fakeTokens) ResolveToken(_ context.Context, token string) (core.Princip
 	return f.principal, true, nil
 }
 
-var tokenPrincipal = core.Principal{Kind: core.PrincipalToken, ID: "ilekun.clover-laptop", RuntimeID: "ilekun", TokenID: "tok-01"}
+var tokenPrincipal = core.Principal{Kind: core.PrincipalToken, ID: "ilekun.dev-laptop", RuntimeID: "ilekun", TokenID: "tok-01"}
 
 type fakeCatalog struct {
 	servers map[string]core.Server

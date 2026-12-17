@@ -40,10 +40,10 @@ func inboundBinding() mint.RequestBinding {
 }
 
 func TestAuthenticateRequiresExactlyOneCredential(t *testing.T) {
-	fake := newFakeNebartva(t, func(fakeCall) (int, string, any) { return authenticated("orbit") })
+	fake := newFakeNebartva(t, func(fakeCall) (int, string, any) { return authenticated("agent-b") })
 	tokens := &fakeTokens{principal: tokenPrincipal}
 	auth := NewAuthenticator(newTestClient(t, fake.server.URL), tokens)
-	attestation := agentAttestation(t, "orbit", "agent-host", "ilekun", inboundBinding(), testNow.Unix())
+	attestation := agentAttestation(t, "agent-b", "agent-runtime", "ilekun", inboundBinding(), testNow.Unix())
 	cases := map[string]map[string][]string{
 		"neither":                {},
 		"both":                   {"Authorization": {"Bearer " + testBearer}, "Nebartva-Request": {attestation}},
@@ -78,7 +78,7 @@ func TestAuthenticateRequiresExactlyOneCredential(t *testing.T) {
 // wrongly addressed one, and Ilekun refuses a verified principal under its
 // own issuer prefix, on its own runtime, or relayed by another relay.
 func TestAuthenticateRefusesWhatNebartvaDoesNotVerify(t *testing.T) {
-	attestation := agentAttestation(t, "orbit", "agent-host", "ilekun", inboundBinding(), testNow.Unix())
+	attestation := agentAttestation(t, "agent-b", "agent-runtime", "ilekun", inboundBinding(), testNow.Unix())
 	unauthenticated := func(fakeCall) (int, string, any) {
 		return 200, "application/json", map[string]any{"version": AuthenticationVersion, "authenticated": false, "reason": "request_attestation_invalid", "retry": false}
 	}
@@ -92,10 +92,10 @@ func TestAuthenticateRefusesWhatNebartvaDoesNotVerify(t *testing.T) {
 		respond     func(fakeCall) (int, string, any)
 	}{
 		"garbage attestation":   {"a.b.c", unauthenticated},
-		"wrong audience":        {agentAttestation(t, "orbit", "agent-host", "gostore", inboundBinding(), testNow.Unix()), unauthenticated},
-		"issuer-prefixed agent": {attestation, withPrincipal(testPrincipal("ilekun.clover-laptop"))},
-		"ilekun runtime":        {attestation, withPrincipal(map[string]string{"agent_id": "orbit", "runtime_id": "ilekun", "session_fingerprint": "fp"})},
-		"relayed":               {relayedFor(t, attestation), withPrincipal(map[string]string{"agent_id": "orbit", "runtime_id": "agent-host", "session_fingerprint": "fp", "relay_id": "other"})},
+		"wrong audience":        {agentAttestation(t, "agent-b", "agent-runtime", "inventory", inboundBinding(), testNow.Unix()), unauthenticated},
+		"issuer-prefixed agent": {attestation, withPrincipal(testPrincipal("ilekun.dev-laptop"))},
+		"ilekun runtime":        {attestation, withPrincipal(map[string]string{"agent_id": "agent-b", "runtime_id": "ilekun", "session_fingerprint": "fp"})},
+		"relayed":               {relayedFor(t, attestation), withPrincipal(map[string]string{"agent_id": "agent-b", "runtime_id": "agent-runtime", "session_fingerprint": "fp", "relay_id": "other"})},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fake := newFakeNebartva(t, tc.respond)
@@ -155,7 +155,7 @@ func TestAuthenticateTokenPrincipalDirectoryFailures(t *testing.T) {
 		"agent kind":    {Kind: core.PrincipalAgent, ID: "ilekun.x", TokenID: "t"},
 		"no prefix":     {Kind: core.PrincipalToken, ID: "claude", TokenID: "t"},
 		"no token id":   {Kind: core.PrincipalToken, ID: "ilekun.x"},
-		"wrong runtime": {Kind: core.PrincipalToken, ID: "ilekun.x", TokenID: "t", RuntimeID: "agent-host"},
+		"wrong runtime": {Kind: core.PrincipalToken, ID: "ilekun.x", TokenID: "t", RuntimeID: "agent-runtime"},
 	} {
 		if _, _, err := NewAuthenticator(newTestClient(t, ""), &fakeTokens{principal: principal}).Authenticate(context.Background(), r(), inboundBody, nil); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -279,15 +279,15 @@ func TestAuthenticateTokenPrincipalWithCapability(t *testing.T) {
 
 func TestAuthenticateAgent(t *testing.T) {
 	var fake *fakeNebartva
-	fake = newFakeNebartva(t, func(call fakeCall) (int, string, any) { return authenticated("orbit") })
+	fake = newFakeNebartva(t, func(call fakeCall) (int, string, any) { return authenticated("agent-b") })
 	auth := NewAuthenticator(newTestClient(t, fake.server.URL), &fakeTokens{})
-	attestation := agentAttestation(t, "orbit", "agent-host", "ilekun", inboundBinding(), testNow.Unix())
+	attestation := agentAttestation(t, "agent-b", "agent-runtime", "ilekun", inboundBinding(), testNow.Unix())
 	r := func() *http.Request {
 		return inboundRequest(map[string][]string{"Nebartva-Request": {attestation}})
 	}
 
 	in, _, err := auth.Authenticate(context.Background(), r(), inboundBody, nil)
-	want := core.Principal{Kind: core.PrincipalAgent, ID: "orbit", RuntimeID: "agent-host"}
+	want := core.Principal{Kind: core.PrincipalAgent, ID: "agent-b", RuntimeID: "agent-runtime"}
 	if err != nil || in.Principal != want || in.Attestation != attestation {
 		t.Fatalf("in=%+v err=%v", in, err)
 	}
@@ -335,25 +335,25 @@ func TestAuthenticateAgentWithCapability(t *testing.T) {
 		if call.Path != "/v1/request-authorize" || string(capability["scope"]) != `"session"` || string(capability["payload"]) != string(readCapability.Payload) || capability["allow_agent_fallback"] != nil {
 			t.Errorf("call=%+v capability=%+v", call, capability)
 		}
-		return allow("orbit")
+		return allow("agent-b")
 	})
 	auth := NewAuthenticator(newTestClient(t, fake.server.URL), &fakeTokens{})
-	attestation := agentAttestation(t, "orbit", "agent-host", "ilekun", inboundBinding(), testNow.Unix())
+	attestation := agentAttestation(t, "agent-b", "agent-runtime", "ilekun", inboundBinding(), testNow.Unix())
 	r := func() *http.Request {
 		return inboundRequest(map[string][]string{"Nebartva-Request": {attestation}})
 	}
 	in, decision, err := auth.Authenticate(context.Background(), r(), inboundBody, readCapability)
-	if err != nil || !decision.Allowed || in.Principal.ID != "orbit" || in.Principal.RuntimeID != "agent-host" || len(fake.Calls()) != 1 {
+	if err != nil || !decision.Allowed || in.Principal.ID != "agent-b" || in.Principal.RuntimeID != "agent-runtime" || len(fake.Calls()) != 1 {
 		t.Fatalf("decision=%+v err=%v calls=%d", decision, err, len(fake.Calls()))
 	}
 
 	// A grant denial still identifies the agent through the principal Ilekun
 	// asks for on denials, makes no second call, and leaves the attestation
 	// relayable.
-	fake.respond = func(fakeCall) (int, string, any) { return denyFor("no_matching_grant", "orbit") }
-	denied := agentAttestation(t, "orbit", "agent-host", "ilekun", inboundBinding(), testNow.Unix())
+	fake.respond = func(fakeCall) (int, string, any) { return denyFor("no_matching_grant", "agent-b") }
+	denied := agentAttestation(t, "agent-b", "agent-runtime", "ilekun", inboundBinding(), testNow.Unix())
 	in, decision, err = auth.Authenticate(context.Background(), inboundRequest(map[string][]string{"Nebartva-Request": {denied}}), inboundBody, readCapability)
-	if err != nil || decision.Allowed || decision.Reason != "no_matching_grant" || in.Principal.ID != "orbit" || in.Principal.RuntimeID != "agent-host" || in.Attestation != denied || len(fake.Calls()) != 2 {
+	if err != nil || decision.Allowed || decision.Reason != "no_matching_grant" || in.Principal.ID != "agent-b" || in.Principal.RuntimeID != "agent-runtime" || in.Attestation != denied || len(fake.Calls()) != 2 {
 		t.Fatalf("in=%+v decision=%+v err=%v calls=%d", in, decision, err, len(fake.Calls()))
 	}
 	if !auth.client.verified.has(denied, testNow) {
@@ -367,7 +367,7 @@ func TestAuthenticateAgentWithCapability(t *testing.T) {
 	// leaves the caller unidentified.
 	for name, respond := range map[string]func(fakeCall) (int, string, any){
 		"no principal":    func(fakeCall) (int, string, any) { return deny("no_matching_grant") },
-		"issuer prefixed": func(fakeCall) (int, string, any) { return denyFor("no_matching_grant", "ilekun.clover-laptop") },
+		"issuer prefixed": func(fakeCall) (int, string, any) { return denyFor("no_matching_grant", "ilekun.dev-laptop") },
 	} {
 		fake.respond = respond
 		if _, _, err := auth.Authenticate(context.Background(), r(), inboundBody, readCapability); !errors.Is(err, core.ErrUnauthenticated) {
@@ -389,7 +389,7 @@ func TestAuthenticateAgentWithCapability(t *testing.T) {
 		}
 	}
 	fake.respond = func(fakeCall) (int, string, any) {
-		return 200, "application/json", map[string]any{"version": AuthorizationVersion, "allowed": true, "grant_id": "g", "scope": "session", "expires_at": nil, "retry": true, "principal": testPrincipal("orbit")}
+		return 200, "application/json", map[string]any{"version": AuthorizationVersion, "allowed": true, "grant_id": "g", "scope": "session", "expires_at": nil, "retry": true, "principal": testPrincipal("agent-b")}
 	}
 	if _, _, err := auth.Authenticate(context.Background(), r(), inboundBody, readCapability); !errors.Is(err, core.ErrUnauthenticated) || !strings.Contains(err.Error(), "replay_detected") {
 		t.Fatalf("exact replay: %v", err)
@@ -401,7 +401,7 @@ func TestAuthenticateAgentWithCapability(t *testing.T) {
 	// A repeated successful authentication means the attestation was
 	// already used: replay_detected, an unauthenticated refusal.
 	fake.respond = func(fakeCall) (int, string, any) {
-		return 200, "application/json", map[string]any{"version": AuthenticationVersion, "authenticated": true, "agent_id": "orbit", "expires_at": testNow.Unix() + 30, "retry": true, "principal": testPrincipal("orbit")}
+		return 200, "application/json", map[string]any{"version": AuthenticationVersion, "authenticated": true, "agent_id": "agent-b", "expires_at": testNow.Unix() + 30, "retry": true, "principal": testPrincipal("agent-b")}
 	}
 	if _, _, err := auth.Authenticate(context.Background(), r(), inboundBody, nil); !errors.Is(err, core.ErrUnauthenticated) || !strings.Contains(err.Error(), "replay_detected") {
 		t.Errorf("replayed authentication: err=%v", err)
@@ -410,10 +410,10 @@ func TestAuthenticateAgentWithCapability(t *testing.T) {
 	// from the authenticated agent, no principal at all.
 	for name, respond := range map[string]func(fakeCall) (int, string, any){
 		"principal mismatch": func(fakeCall) (int, string, any) {
-			return 200, "application/json", map[string]any{"version": AuthenticationVersion, "authenticated": true, "agent_id": "orbit", "expires_at": testNow.Unix() + 30, "retry": false, "principal": testPrincipal("fossil")}
+			return 200, "application/json", map[string]any{"version": AuthenticationVersion, "authenticated": true, "agent_id": "agent-b", "expires_at": testNow.Unix() + 30, "retry": false, "principal": testPrincipal("agent-a")}
 		},
 		"no principal": func(fakeCall) (int, string, any) {
-			return 200, "application/json", map[string]any{"version": AuthenticationVersion, "authenticated": true, "agent_id": "orbit", "expires_at": testNow.Unix() + 30, "retry": false}
+			return 200, "application/json", map[string]any{"version": AuthenticationVersion, "authenticated": true, "agent_id": "agent-b", "expires_at": testNow.Unix() + 30, "retry": false}
 		},
 		"status 500": func(fakeCall) (int, string, any) { return 500, "application/json", "{}" },
 	} {
@@ -536,11 +536,11 @@ func TestAuthenticateRefusesServiceIdentities(t *testing.T) {
 					}
 				}
 				t.Run(path+" "+name, func(t *testing.T) {
-					fake := newFakeNebartva(t, serviceCall("service.binder", allowed))
+					fake := newFakeNebartva(t, serviceCall("service.notes", allowed))
 					client := newTestClient(t, fake.server.URL)
 					auth := NewAuthenticator(client, &fakeTokens{})
 					binding := mint.NewBinding("POST", path, "application/json", "idem-1", inboundBody)
-					attestation := agentAttestation(t, "service.binder", "agent-host", "ilekun", binding, testNow.Unix())
+					attestation := agentAttestation(t, "service.notes", "agent-runtime", "ilekun", binding, testNow.Unix())
 					r := serviceRequest(t, path, map[string][]string{"Nebartva-Request": {attestation}})
 					_, _, err := auth.Authenticate(context.Background(), r, inboundBody, asked.capability)
 					if !errors.Is(err, core.ErrUnauthenticated) || !strings.Contains(err.Error(), nebartvaresource.CategoryServiceIdentityHTTPOnly) {
@@ -568,9 +568,9 @@ func TestAuthenticateRefusesServiceIdentities(t *testing.T) {
 					}
 					// The same request signed by an ordinary agent still works,
 					// so the refusal is about the caller's kind, not the path.
-					plain := newFakeNebartva(t, serviceCall("orbit", allowed))
+					plain := newFakeNebartva(t, serviceCall("agent-b", allowed))
 					auth = NewAuthenticator(newTestClient(t, plain.server.URL), &fakeTokens{})
-					attestation = agentAttestation(t, "orbit", "agent-host", "ilekun", binding, testNow.Unix())
+					attestation = agentAttestation(t, "agent-b", "agent-runtime", "ilekun", binding, testNow.Unix())
 					_, decision, err := auth.Authenticate(context.Background(), serviceRequest(t, path, map[string][]string{"Nebartva-Request": {attestation}}), inboundBody, asked.capability)
 					if err != nil || decision.Allowed != (asked.capability != nil && allowed) {
 						t.Fatalf("agent on %s: decision=%+v err=%v", path, decision, err)

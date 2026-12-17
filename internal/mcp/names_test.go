@@ -98,9 +98,9 @@ func TestSeal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st := requestState{Alias: "gh", Principal: "orbit", Method: "tools/call", Name: "gh__x", Upstream: "u", HasUpstream: true, Expires: time.Now().Add(time.Minute).Unix()}
+	st := requestState{Alias: "gh", Principal: "agent-b", Method: "tools/call", Name: "gh__x", Upstream: "u", HasUpstream: true, Expires: time.Now().Add(time.Minute).Unix()}
 	v := s.seal(st)
-	if strings.Contains(v, "orbit") {
+	if strings.Contains(v, "agent-b") {
 		t.Fatalf("state not encrypted")
 	}
 	got, err := s.open(v)

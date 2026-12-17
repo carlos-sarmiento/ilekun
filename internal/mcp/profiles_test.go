@@ -302,23 +302,23 @@ func mustServer(t *testing.T, e *env, alias string) core.Server {
 func TestProfileRelay(t *testing.T) {
 	e := newEnv(t)
 	e.httpFixture("vault", "modern", core.KindNebartva)
-	e.cat.AddProfile("fossil", "hooks")
-	e.cat.Assign(core.CatalogKey("fossil", "hooks"), "vault")
+	e.cat.AddProfile("agent-a", "hooks")
+	e.cat.Assign(core.CatalogKey("agent-a", "hooks"), "vault")
 	h, req := modern(1, "tools/call", map[string]any{"name": "vault__echo", "arguments": map[string]any{"text": "relayed"}}, nil)
-	h["Nebartva-Request"] = "agent:fossil"
+	h["Nebartva-Request"] = "agent:agent-a"
 	status, _, body := e.do(http.MethodPost, "/mcp/p/hooks", "", h, req)
 	if status != http.StatusOK || !bytes.Contains(body, []byte("relayed")) {
 		t.Fatalf("relayed call from a profile: %d %s", status, body)
 	}
 	calls := e.att.Calls()
-	if len(calls) == 0 || calls[len(calls)-1].PrincipalID != "fossil" || calls[len(calls)-1].ServiceID != "svc-vault" {
-		t.Fatalf("attestations = %+v, want fossil for svc-vault", calls)
+	if len(calls) == 0 || calls[len(calls)-1].PrincipalID != "agent-a" || calls[len(calls)-1].ServiceID != "svc-vault" {
+		t.Fatalf("attestations = %+v, want agent-a for svc-vault", calls)
 	}
 	// /mcp has no vault: the main catalog is empty.
 	h, req = modern(2, "tools/list", nil, nil)
-	h["Nebartva-Request"] = "agent:fossil"
+	h["Nebartva-Request"] = "agent:agent-a"
 	if _, _, body := e.do(http.MethodPost, "/mcp", "", h, req); bytes.Contains(body, []byte("vault__")) {
-		t.Fatalf("fossil's main catalog lists the profile's server: %s", body)
+		t.Fatalf("agent-a's main catalog lists the profile's server: %s", body)
 	}
 }
 

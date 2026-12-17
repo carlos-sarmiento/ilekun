@@ -4,7 +4,7 @@ Playwright tests of the operator UI in Chromium. `run.sh` starts Ilekun
 behind `proxy.py`, which stands in for the reverse proxy, auth gateway and identity provider by
 setting the verified human headers (`X-Auth-*`, in the `admins` group), plus
 HTTP fixture servers: an open one, and three
-Nebartva-aware ones that answer 401 without an attestation: `almanac` lists
+Nebartva-aware ones that answer 401 without an attestation: `docs` lists
 its tools to Ilekun's discovery identity `ilekun.gateway`, `locker` answers
 403 to listing (a grant is needed), and `sealed` refuses Ilekun's identity
 itself. A small MCP client in the tests plays a token principal, so health,

@@ -43,8 +43,8 @@ const (
 	operatorSessionID = "ZTJlLW9wZXJhdG9yLXNlc3Npb24"
 	nebartvaHost      = "nebartva.example.test"
 	nebartvaOrigin    = "https://nebartva.example.test"
-	agentID           = "fossil"
-	agentRuntime      = "agent-host"
+	agentID           = "agent-a"
+	agentRuntime      = "agent-runtime"
 	agentSignerID     = "host-signer"
 	vaultServiceID    = "vault"
 	publicKeyLinePre  = "ilekun signing public key (ed25519, base64url): "
@@ -72,7 +72,7 @@ func (b *lockedBuffer) String() string {
 type binaries struct {
 	ilekun, nebartva, stdio string
 	// authorityRelay: this Nebartva accepts a relayed attestation on its
-	// authority MCP, so fossil's grant tools work through Ilekun.
+	// authority MCP, so agent-a's grant tools work through Ilekun.
 	authorityRelay bool
 	skip           string
 	err            error
@@ -235,9 +235,9 @@ type Env struct {
 	bin binaries
 
 	tokens   map[string]string
-	agentKey ed25519.PrivateKey // fossil's identity key
-	arkKey   ed25519.PrivateKey // fossil's local request signer key
-	// agentChannel is the approval channel fossil's session assertion names,
+	agentKey ed25519.PrivateKey // agent-a's identity key
+	arkKey   ed25519.PrivateKey // agent-a's local request signer key
+	// agentChannel is the approval channel agent-a's session assertion names,
 	// when Nebartva reads one there (bin.authorityRelay).
 	agentChannel *mint.Channel
 

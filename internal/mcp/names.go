@@ -131,10 +131,25 @@ func rewriteContent(alias string, items []json.RawMessage) []json.RawMessage {
 }
 
 // rewriteToolResult rewrites URIs inside a CallToolResult.
+//
+// A structuredContent that isn't a JSON object, such as the list a tool
+// whose outputSchema Ilekun dropped returns, is one strict clients reject.
+// It is dropped; when the result has no content to carry it, its JSON
+// becomes a text block, so the caller still gets the result.
 func rewriteToolResult(alias string, result json.RawMessage) json.RawMessage {
 	obj, err := wire.ParseObject(result)
-	if err != nil || !obj.Has("content") {
+	if err != nil {
 		return result
+	}
+	if sc, present := obj["structuredContent"]; present && !isJSONObject(sc) {
+		delete(obj, "structuredContent")
+		if !isJSONNull(sc) && len(obj.Array("content")) == 0 {
+			text, _ := json.Marshal(map[string]string{"type": "text", "text": string(sc)})
+			obj.Set("content", wire.RawArray([]json.RawMessage{text}))
+		}
+	}
+	if !obj.Has("content") {
+		return obj.Raw()
 	}
 	obj.Set("content", wire.RawArray(rewriteContent(alias, obj.Array("content"))))
 	return obj.Raw()

@@ -105,7 +105,7 @@ func TestTasks(t *testing.T) {
 }
 
 // TestSkills checks skill listings with rewritten URIs whose digests still
-// verify, skills/get and directory reads, the way agent-harness uses them.
+// verify, skills/get and directory reads, the way an agent runtime uses them.
 func TestSkills(t *testing.T) {
 	for _, era := range []string{"modern", "legacy"} {
 		t.Run(era, func(t *testing.T) {
@@ -167,7 +167,7 @@ func TestSkills(t *testing.T) {
 			if !slices.Contains(kids, dir+"/SKILL.md") || !slices.Contains(kids, dir+"/ref") {
 				t.Fatalf("directory children: %v", kids)
 			}
-			// Ilekun declares what agent-harness needs.
+			// Ilekun declares what an agent runtime needs.
 			r := e.post(tok, nil, map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": map[string]any{
 				"protocolVersion": "2025-11-25", "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "x", "version": "1"},
 			}})

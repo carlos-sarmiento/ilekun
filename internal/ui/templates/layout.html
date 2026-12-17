@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="/static/app.css">
 <script src="/static/app.js" defer></script>
 </head>
-<body{{if eq .Nav "assignments"}} class="assignments-page"{{end}}>
+<body{{if or (eq .Nav "assignments") .Matrix}} class="assignments-page"{{end}}>
 <header class="top">
   <div class="top-in">
     <a class="brand" href="/servers"><span class="mark" aria-hidden="true"></span>Ilekun</a>

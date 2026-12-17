@@ -10,9 +10,9 @@ import (
 func TestParseIdentity(t *testing.T) {
 	f := newFixture(t)
 	for id, want := range map[string]Identity{
-		"orbit":             {ID: "orbit", Kind: IdentityAgent, Principal: "orbit"},
+		"agent-b":           {ID: "agent-b", Kind: IdentityAgent, Principal: "agent-b"},
 		"ilekun.laptop":     {ID: "ilekun.laptop", Kind: IdentityToken, Principal: "ilekun.laptop", Name: "laptop"},
-		"vega@binder":       {ID: "vega@binder", Kind: IdentityProfile, Principal: "vega", Profile: "binder"},
+		"vega@notes":        {ID: "vega@notes", Kind: IdentityProfile, Principal: "vega", Profile: "notes"},
 		"ilekun.laptop@ci":  {ID: "ilekun.laptop@ci", Kind: IdentityProfile, Principal: "ilekun.laptop", Name: "laptop", Profile: "ci"},
 		"agent_with-dashes": {ID: "agent_with-dashes", Kind: IdentityAgent, Principal: "agent_with-dashes"},
 		"vega@nightly-jobs": {ID: "vega@nightly-jobs", Kind: IdentityProfile, Principal: "vega", Profile: "nightly-jobs"},
@@ -22,7 +22,7 @@ func TestParseIdentity(t *testing.T) {
 			t.Errorf("%s: %+v %v", id, got, err)
 		}
 	}
-	for _, id := range []string{"", "Orbit", "orbit.x", "ilekun.", "ilekun.Bad", "ilekun.gateway", "ilekun.gateway@ci", "orbit@", "orbit@Bad", "@hooks", "orbit@a@b", "a b"} {
+	for _, id := range []string{"", "Agent-B", "agent-b.x", "ilekun.", "ilekun.Bad", "ilekun.gateway", "ilekun.gateway@ci", "agent-b@", "agent-b@Bad", "@hooks", "agent-b@a@b", "a b"} {
 		var ve *ValidationError
 		if _, err := f.s.ParseIdentity(id); !errors.As(err, &ve) {
 			t.Errorf("%q accepted: %v", id, err)
@@ -38,7 +38,7 @@ func TestLookupIdentity(t *testing.T) {
 	}
 	f.s.AddProfile(ctx, "ilekun.laptop", "ci", "")
 	f.s.Assign(ctx, "vega@x_y", "web") // refused: no such profile
-	f.s.AddProfile(ctx, "vega", "binder", "")
+	f.s.AddProfile(ctx, "vega", "notes", "")
 	f.s.Assign(ctx, "lone", "web")
 	look := func(id string) Identity {
 		t.Helper()
@@ -53,13 +53,13 @@ func TestLookupIdentity(t *testing.T) {
 	for id, want := range map[string][3]bool{ // exists, owner exists, footprint
 		"ilekun.laptop":    {true, false, false},
 		"ilekun.desk":      {false, false, false},
-		"orbit":            {false, false, false},
+		"agent-b":          {false, false, false},
 		"vega":             {false, false, true},
 		"lone":             {false, false, true},
 		"lon":              {false, false, false},
 		"ilekun.laptop@ci": {true, true, false},
 		"ilekun.desk@ci":   {false, false, false},
-		"vega@binder":      {true, true, false},
+		"vega@notes":       {true, true, false},
 		"vega@other":       {false, true, false},
 	} {
 		got := look(id)
@@ -87,18 +87,18 @@ func TestDeletePrincipal(t *testing.T) {
 	f.s.AddProfile(ctx, "ilekun.laptop", "ci", "")
 	f.s.Assign(ctx, "ilekun.laptop", "web")
 	f.s.Assign(ctx, "ilekun.laptop@ci", "web")
-	f.s.AddProfile(ctx, "orbit", "hooks", "")
-	f.s.Assign(ctx, "orbit", "web")
-	f.s.Assign(ctx, "orbit@hooks", "web")
+	f.s.AddProfile(ctx, "agent-b", "hooks", "")
+	f.s.Assign(ctx, "agent-b", "web")
+	f.s.Assign(ctx, "agent-b@hooks", "web")
 	f.s.Assign(ctx, "orion", "web")
-	for id, key := range map[string]string{"t1": "orbit", "t2": "orbit@hooks", "t3": "ilekun.laptop@ci", "t4": "orion"} {
+	for id, key := range map[string]string{"t1": "agent-b", "t2": "agent-b@hooks", "t3": "ilekun.laptop@ci", "t4": "orion"} {
 		if err := f.s.PutTask(ctx, core.Task{ID: id, PrincipalID: key, Alias: "web", UpstreamTaskID: "u-" + id}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	f.rec.take()
 
-	if _, err := f.s.DeletePrincipal(ctx, "orbit@hooks"); err == nil {
+	if _, err := f.s.DeletePrincipal(ctx, "agent-b@hooks"); err == nil {
 		t.Fatal("a profile deleted as a principal")
 	}
 	deleted, err := f.s.DeletePrincipal(ctx, "ilekun.laptop")
@@ -137,19 +137,19 @@ func TestDeletePrincipal(t *testing.T) {
 		t.Errorf("no revocation event for the active token: %+v", changes)
 	}
 
-	if deleted, err := f.s.DeletePrincipal(ctx, "orbit"); err != nil || !deleted {
+	if deleted, err := f.s.DeletePrincipal(ctx, "agent-b"); err != nil || !deleted {
 		t.Fatalf("delete agent: %v %v", deleted, err)
 	}
 	if found, _ := f.s.AgentFootprints(ctx); len(found) != 1 || found[0] != "orion" {
-		t.Fatalf("agent footprints after deleting orbit: %+v", found)
+		t.Fatalf("agent footprints after deleting agent-b: %+v", found)
 	}
-	for _, key := range []string{"orbit", "orbit@hooks"} {
+	for _, key := range []string{"agent-b", "agent-b@hooks"} {
 		if list, _ := f.s.ListAssignments(ctx, key); len(list) != 0 {
 			t.Fatalf("%s assignments survived: %+v", key, list)
 		}
 	}
 	if list, _ := f.s.ListAssignments(ctx, "orion"); len(list) != 1 {
-		t.Fatal("deleting orbit removed orion's assignment")
+		t.Fatal("deleting agent-b removed orion's assignment")
 	}
 	for id, want := range map[string]bool{"t1": false, "t2": false, "t3": false, "t4": true} {
 		if _, ok, _ := f.s.GetTask(ctx, id); ok != want {
@@ -157,7 +157,7 @@ func TestDeletePrincipal(t *testing.T) {
 		}
 	}
 	f.rec.take()
-	if deleted, err := f.s.DeletePrincipal(ctx, "orbit"); err != nil || deleted {
+	if deleted, err := f.s.DeletePrincipal(ctx, "agent-b"); err != nil || deleted {
 		t.Fatalf("second delete: %v %v", deleted, err)
 	}
 	if c := f.rec.take(); len(c) != 0 {

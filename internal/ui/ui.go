@@ -202,7 +202,7 @@ func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-var pageNames = []string{"servers", "server", "principals", "token", "connect", "assignments", "activity", "status", "error"}
+var pageNames = []string{"servers", "server", "grants", "principals", "token", "connect", "assignments", "activity", "status", "error"}
 
 func (u *UI) parseTemplates() error {
 	u.pages = map[string]*template.Template{}
@@ -323,6 +323,7 @@ func (u *UI) routes() {
 	m.HandleFunc("POST /servers/{alias}/check", u.checkServer)
 	m.HandleFunc("POST /servers/{alias}/credentials/set", u.setCredential)
 	m.HandleFunc("POST /servers/{alias}/credentials/clear", u.clearCredential)
+	m.HandleFunc("GET /servers/{alias}/grants", u.showGrants)
 	m.HandleFunc("POST /servers/{alias}/grants/add", u.addGrant)
 	m.HandleFunc("POST /servers/{alias}/grants/remove", u.removeGrant)
 	m.HandleFunc("POST /servers/{alias}/grants/tools", u.setToolGrants)
@@ -349,6 +350,7 @@ func (u *UI) routes() {
 	m.HandleFunc("GET /assignments", u.listAssignments)
 	m.HandleFunc("POST /assignments", u.toggleAssignment)
 	m.HandleFunc("POST /api/assignments", u.apiAssignment)
+	m.HandleFunc("POST /api/servers/{alias}/tool-grants", u.apiToolGrant)
 
 	m.HandleFunc("GET /activity", u.listActivity)
 	m.HandleFunc("GET /status", u.status)

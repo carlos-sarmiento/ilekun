@@ -103,21 +103,31 @@ func sanitizeTool(raw json.RawMessage) (kept json.RawMessage, name, reason strin
 			}
 			continue
 		}
-		if !isJSONObject(schema) {
-			return nil, name, key + " is not a JSON object"
-		}
-		obj, err := wire.ParseObject(schema)
-		if err != nil {
-			return nil, name, key + " is not a JSON object"
-		}
-		if t := obj.String("type"); t != "object" {
-			return nil, name, fmt.Sprintf("%s.type must be %q", key, "object")
+		obj, reason := usableSchema(schema, key)
+		if reason != "" {
+			if key == "outputSchema" {
+				// The output schema is optional and only describes
+				// structuredContent: a tool without one still works, its
+				// result read from content. Newer servers (GitHub's, on
+				// protocol 2026-07-28) describe list and nullable results
+				// with a type other than object, which older strict clients
+				// reject, so the schema goes and the tool stays.
+				delete(tool, key)
+				changed = true
+				continue
+			}
+			return nil, name, reason
 		}
 		if dropNulls(obj, optionalSchemaKeys) {
 			tool.Set(key, obj)
 			changed = true
 		}
 		if reason := checkSchema(obj, key); reason != "" {
+			if key == "outputSchema" {
+				delete(tool, key)
+				changed = true
+				continue
+			}
 			return nil, name, reason
 		}
 	}
@@ -125,6 +135,22 @@ func sanitizeTool(raw json.RawMessage) (kept json.RawMessage, name, reason strin
 		return raw, name, ""
 	}
 	return tool.Raw(), name, ""
+}
+
+// usableSchema parses a tool schema that must be a JSON object of type
+// object, or returns why it isn't.
+func usableSchema(schema json.RawMessage, key string) (wire.Object, string) {
+	if !isJSONObject(schema) {
+		return nil, key + " is not a JSON object"
+	}
+	obj, err := wire.ParseObject(schema)
+	if err != nil {
+		return nil, key + " is not a JSON object"
+	}
+	if t := obj.String("type"); t != "object" {
+		return nil, fmt.Sprintf("%s.type must be %q", key, "object")
+	}
+	return obj, ""
 }
 
 // checkSchema validates the two fields the strict Tool schema types inside a

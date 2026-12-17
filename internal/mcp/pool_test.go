@@ -33,7 +33,7 @@ func TestConnKeyFor(t *testing.T) {
 		{"per_profile main path", func() core.Server { s := neb; s.Isolation = "per_profile"; return s }(), principal, "", connKey{alias, principal, ""}},
 		{"per_profile profile path", func() core.Server { s := neb; s.Isolation = "per_profile"; return s }(), principal, "pr-checks", connKey{alias, principal, "pr-checks"}},
 		{"per_profile another profile", func() core.Server { s := neb; s.Isolation = "per_profile"; return s }(), principal, "personal", connKey{alias, principal, "personal"}},
-		{"per_profile another principal", func() core.Server { s := neb; s.Isolation = "per_profile"; return s }(), "fossil", "pr-checks", connKey{alias, "fossil", "pr-checks"}},
+		{"per_profile another principal", func() core.Server { s := neb; s.Isolation = "per_profile"; return s }(), "agent-a", "pr-checks", connKey{alias, "agent-a", "pr-checks"}},
 		// The store is what restricts per_profile to Nebartva http servers;
 		// the key function only follows the isolation the definition carries.
 		{"per_profile keys on the profile whatever the kind", func() core.Server { s := granted; s.Isolation = "per_profile"; return s }(), principal, "pr-checks", connKey{alias, principal, "pr-checks"}},

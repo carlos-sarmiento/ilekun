@@ -25,7 +25,7 @@ check: fmt-check vet test race
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags="$(LDFLAGS)" -o bin/ilekun ./cmd/ilekun
 
-# Local image for validation only; CI builds and publishes the real one.
+# Local image for local validation only.
 image:
 	docker build -t ilekun:local .
 

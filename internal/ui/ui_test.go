@@ -68,7 +68,7 @@ func (fakeEngine) Health() []core.ServerHealth {
 		{Alias: "web", State: core.HealthDown, Detail: "Unreachable: dial tcp: refused.", Generation: "2025-11-25", LastError: "dial tcp: refused",
 			LastErrAt: time.Now(), CheckedAt: time.Now(), ToolsKnown: true, ToolCount: 2, StderrTail: "boot line\n",
 			ExcludedTools: []string{"broken: inputSchema is missing"}},
-		{Alias: "almanac", State: core.HealthReachable, Detail: "Answers and requires an agent identity (HTTP 401), as expected.", CheckedAt: time.Now()},
+		{Alias: "docs", State: core.HealthReachable, Detail: "Answers and requires an agent identity (HTTP 401), as expected.", CheckedAt: time.Now()},
 	}
 }
 func (e fakeEngine) CheckHealth(_ context.Context, alias string) (core.ServerHealth, error) {
@@ -170,7 +170,7 @@ server:
 	}
 	t.Cleanup(func() { st.Close() })
 	logs := &syncBuffer{}
-	agents := &fakeAgents{list: []core.Agent{{ID: "auden", Enabled: true}, {ID: "orbit", Enabled: true}, {ID: "zed", Enabled: true}}}
+	agents := &fakeAgents{list: []core.Agent{{ID: "auden", Enabled: true}, {ID: "agent-b", Enabled: true}, {ID: "zed", Enabled: true}}}
 	u, err := New(Options{Store: st, Config: cfg, Engine: engine, CSRFKey: keys.CSRFKey(), SigningPublicKey: keys.SigningPublicKeyBase64URL(), Version: "2026.11.03",
 		Agents: agents,
 		Logger: slog.New(slog.NewJSONHandler(io.MultiWriter(testLog{t}, logs), nil))})
@@ -376,12 +376,12 @@ func TestPagesRender(t *testing.T) {
 	h.store.CreateServer(ctx, core.Server{Description: "Test MCP server.", Alias: "web", Kind: core.KindGranted, Transport: core.TransportHTTP, URL: "https://web.example/mcp", Enabled: true,
 		CredentialHeaders: map[string]string{"token": "Authorization"}})
 	h.store.CreateServer(ctx, core.Server{Description: "Test MCP server.", Alias: "fs", Kind: core.KindOpen, Transport: core.TransportStdio, Command: []string{"npx", "-y", "srv"}})
-	h.store.CreateTokenPrincipal(ctx, "cobalt")
-	h.store.Assign(ctx, "orbit", "web")
-	h.store.Record(core.Activity{PrincipalID: "orbit", Alias: "web", Method: "tools/call", Name: "search", Outcome: "ok", Latency: 5 * time.Millisecond})
+	h.store.CreateTokenPrincipal(ctx, "workstation")
+	h.store.Assign(ctx, "agent-b", "web")
+	h.store.Record(core.Activity{PrincipalID: "agent-b", Alias: "web", Method: "tools/call", Name: "search", Outcome: "ok", Latency: 5 * time.Millisecond})
 
-	h.store.CreateServer(ctx, core.Server{Description: "Test MCP server.", Alias: "almanac", Kind: core.KindNebartva, Transport: core.TransportHTTP, URL: "https://almanac.example/mcp",
-		NebartvaService: "almanac", Enabled: true})
+	h.store.CreateServer(ctx, core.Server{Description: "Test MCP server.", Alias: "docs", Kind: core.KindNebartva, Transport: core.TransportHTTP, URL: "https://docs.example/mcp",
+		NebartvaService: "docs", Enabled: true})
 
 	expect(t, h.get(t, "/servers"), 200, "web", "fs", "Add server", `class="pill solid h-down"`,
 		`class="pill solid h-reachable"`, `class="pill hollow h-disabled"`, "not checked", `aria-sort="ascending"`)
@@ -391,8 +391,8 @@ func TestPagesRender(t *testing.T) {
 		// The tools left out of the listing are a warning the operator sees.
 		`class="flash warn"`, "Ilekun left 1 invalid tool out of this listing.", "broken: inputSchema is missing")
 	expect(t, h.get(t, "/servers/fs"), 200, "npx\n-y\nsrv", "Not listed.")
-	expect(t, h.get(t, "/servers/almanac"), 200, "No tool list yet", "requires an agent identity")
-	for _, alias := range []string{"fs", "almanac"} {
+	expect(t, h.get(t, "/servers/docs"), 200, "No tool list yet", "requires an agent identity")
+	for _, alias := range []string{"fs", "docs"} {
 		// Servers that declare no credentials have no credentials section.
 		if body := h.get(t, "/servers/"+alias).Body.String(); strings.Contains(body, `id="credentials"`) {
 			t.Fatalf("%s shows a credentials section", alias)
@@ -401,10 +401,10 @@ func TestPagesRender(t *testing.T) {
 	if rec := h.get(t, "/credentials"); rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/servers" {
 		t.Fatalf("/credentials: %d %s", rec.Code, rec.Header().Get("Location"))
 	}
-	expect(t, h.get(t, "/principals"), 200, "ilekun.cobalt", "orbit", "pk-token", "pk-agent")
-	expect(t, h.get(t, "/assignments"), 200, "ilekun.cobalt", "orbit", "Management tools", "Grant tools", "It can't be unassigned.")
+	expect(t, h.get(t, "/principals"), 200, "ilekun.workstation", "agent-b", "pk-token", "pk-agent")
+	expect(t, h.get(t, "/assignments"), 200, "ilekun.workstation", "agent-b", "Management tools", "Grant tools", "It can't be unassigned.")
 	waitFor(t, func() bool { return strings.Contains(h.get(t, "/activity").Body.String(), "search") })
-	expect(t, h.get(t, "/activity?principal=orbit"), 200, "search", "5ms", "calls in the last 24 h")
+	expect(t, h.get(t, "/activity?principal=agent-b"), 200, "search", "5ms", "calls in the last 24 h")
 	expect(t, h.get(t, "/activity?outcome=error"), 200, "No calls match these filters")
 	expect(t, h.get(t, "/status"), 200, h.keys.SigningPublicKeyBase64URL(), "not configured", "2026.11.03")
 	expect(t, h.get(t, "/servers/ghost"), 404)
@@ -531,7 +531,7 @@ func TestServerLifecycleThroughUI(t *testing.T) {
 	// readOnlyHint says; assignments live in the grants routes, and the old
 	// tool-access override route stays gone.
 	page := h.get(t, "/servers/gh")
-	expect(t, page, 200, "search", "delete", "read-only", "unassigned: read", "unassigned: write", "readOnlyHint")
+	expect(t, page, 200, "search", "delete", "read-only", "Manage tool grants", "readOnlyHint")
 	for _, gone := range []string{"tool-access", "Override", "override"} {
 		if strings.Contains(page.Body.String(), gone) {
 			t.Errorf("the server page still offers tool access overrides: %q", gone)
@@ -578,7 +578,7 @@ func TestServerListSorts(t *testing.T) {
 	ctx := context.Background()
 	for _, s := range []core.Server{
 		{Alias: "web", Kind: core.KindOpen, Transport: core.TransportHTTP, URL: "https://web.example", Enabled: true},
-		{Alias: "almanac", Kind: core.KindNebartva, Transport: core.TransportHTTP, URL: "https://almanac.example", NebartvaService: "almanac", Enabled: true},
+		{Alias: "docs", Kind: core.KindNebartva, Transport: core.TransportHTTP, URL: "https://docs.example", NebartvaService: "docs", Enabled: true},
 		{Alias: "fs", Kind: core.KindGranted, Transport: core.TransportStdio, Command: []string{"srv"}},
 	} {
 		s.Description = "Test MCP server."
@@ -595,15 +595,15 @@ func TestServerListSorts(t *testing.T) {
 		return strings.Join(got, " ")
 	}
 	for query, want := range map[string]string{
-		"":                            "almanac fs web",
-		"?sort=server&dir=desc":       "web fs almanac",
-		"?sort=kind":                  "fs almanac web",
-		"?sort=health":                "web almanac fs",
-		"?sort=health&dir=desc":       "fs almanac web",
-		"?sort=tools&dir=desc":        "web almanac fs",
-		"?sort=transport":             "almanac web fs",
-		"?sort=state&dir=desc":        "fs almanac web",
-		"?sort=nonsense&dir=sideways": "almanac fs web",
+		"":                            "docs fs web",
+		"?sort=server&dir=desc":       "web fs docs",
+		"?sort=kind":                  "fs docs web",
+		"?sort=health":                "web docs fs",
+		"?sort=health&dir=desc":       "fs docs web",
+		"?sort=tools&dir=desc":        "web docs fs",
+		"?sort=transport":             "docs web fs",
+		"?sort=state&dir=desc":        "fs docs web",
+		"?sort=nonsense&dir=sideways": "docs fs web",
 	} {
 		if got := order(query); got != want {
 			t.Errorf("%q: %s, want %s", query, got, want)
@@ -645,8 +645,8 @@ var tokenPattern = regexp.MustCompile(`ilk_[A-Za-z0-9_-]{43}`)
 func TestTokenShownOnce(t *testing.T) {
 	h := newHarness(t, nil)
 	ctx := context.Background()
-	rec := h.post(t, "/principals", url.Values{"name": {"clover-laptop"}})
-	expect(t, rec, 200, "shown only once", "ilekun.clover-laptop", "claude mcp add --transport http ilekun &#39;https://ilekun.example/mcp&#39;",
+	rec := h.post(t, "/principals", url.Values{"name": {"dev-laptop"}})
+	expect(t, rec, 200, "shown only once", "ilekun.dev-laptop", "claude mcp add --transport http ilekun &#39;https://ilekun.example/mcp&#39;",
 		"codex mcp add ilekun --url &#39;https://ilekun.example/mcp&#39; --bearer-token-env-var ILEKUN_TOKEN", "export ILEKUN_TOKEN=")
 	if rec.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal("token page cacheable")
@@ -655,7 +655,7 @@ func TestTokenShownOnce(t *testing.T) {
 	if token == "" {
 		t.Fatal("token not shown")
 	}
-	if p, ok, _ := h.store.ResolveToken(ctx, token); !ok || p.ID != "ilekun.clover-laptop" {
+	if p, ok, _ := h.store.ResolveToken(ctx, token); !ok || p.ID != "ilekun.dev-laptop" {
 		t.Fatal("shown token does not resolve")
 	}
 	for _, path := range []string{"/principals", "/assignments", "/status", "", "/servers"} {
@@ -663,12 +663,12 @@ func TestTokenShownOnce(t *testing.T) {
 			t.Fatalf("%s shows a token again", path)
 		}
 	}
-	expect(t, h.post(t, "/principals", url.Values{"name": {"clover-laptop"}}), 409, "already exists")
+	expect(t, h.post(t, "/principals", url.Values{"name": {"dev-laptop"}}), 409, "already exists")
 	expect(t, h.post(t, "/principals", url.Values{"name": {"Bad_Name"}}), 400, "principal name must match")
 	expect(t, h.post(t, "/principals", url.Values{"name": {"gateway"}}), 400, "reserved", "ilekun.gateway is Ilekun&#39;s own discovery identity")
 	expect(t, h.get(t, "/principals"), 200, "<code>gateway</code> is reserved")
 
-	rec = h.post(t, "/principals/clover-laptop/rotate", nil)
+	rec = h.post(t, "/principals/dev-laptop/rotate", nil)
 	expect(t, rec, 200, "New token")
 	rotated := tokenPattern.FindString(rec.Body.String())
 	if rotated == "" || rotated == token {
@@ -677,39 +677,39 @@ func TestTokenShownOnce(t *testing.T) {
 	if _, ok, _ := h.store.ResolveToken(ctx, token); ok {
 		t.Fatal("old token valid after rotation")
 	}
-	if rec := h.post(t, "/principals/clover-laptop/revoke", nil); rec.Code != 303 {
+	if rec := h.post(t, "/principals/dev-laptop/revoke", nil); rec.Code != 303 {
 		t.Fatalf("revoke: %d", rec.Code)
 	}
 	if _, ok, _ := h.store.ResolveToken(ctx, rotated); ok {
 		t.Fatal("revoked token valid")
 	}
-	h.post(t, "/principals/clover-laptop/disable", nil)
-	if p, _, _ := h.store.GetTokenPrincipal(ctx, "clover-laptop"); p.Enabled {
+	h.post(t, "/principals/dev-laptop/disable", nil)
+	if p, _, _ := h.store.GetTokenPrincipal(ctx, "dev-laptop"); p.Enabled {
 		t.Fatal("not disabled")
 	}
-	h.post(t, "/principals/clover-laptop/enable", nil)
-	if p, _, _ := h.store.GetTokenPrincipal(ctx, "clover-laptop"); !p.Enabled {
+	h.post(t, "/principals/dev-laptop/enable", nil)
+	if p, _, _ := h.store.GetTokenPrincipal(ctx, "dev-laptop"); !p.Enabled {
 		t.Fatal("not enabled")
 	}
 	expect(t, h.post(t, "/principals/ghost/rotate", nil), 404)
 
 	// Agents are not added in Ilekun: the route is gone.
-	if rec := h.post(t, "/agents", url.Values{"id": {"orbit"}}); rec.Code != 404 && rec.Code != 405 {
+	if rec := h.post(t, "/agents", url.Values{"id": {"agent-b"}}); rec.Code != 404 && rec.Code != 405 {
 		t.Fatalf("POST /agents: %d", rec.Code)
 	}
-	h.store.AddProfile(ctx, "orbit", "hooks", "")
-	expect(t, h.post(t, "/agents/orbit/delete", nil), 303)
-	if ok, _ := h.store.HasProfile(ctx, "orbit", "hooks"); ok {
+	h.store.AddProfile(ctx, "agent-b", "hooks", "")
+	expect(t, h.post(t, "/agents/agent-b/delete", nil), 303)
+	if ok, _ := h.store.HasProfile(ctx, "agent-b", "hooks"); ok {
 		t.Fatal("the removed agent's profile survived")
 	}
-	// Nothing left in Ilekun for orbit: a second removal finds nothing.
-	expect(t, h.post(t, "/agents/orbit/delete", nil), 404)
+	// Nothing left in Ilekun for agent-b: a second removal finds nothing.
+	expect(t, h.post(t, "/agents/agent-b/delete", nil), 404)
 
-	expect(t, h.post(t, "/principals/clover-laptop/delete", nil), 303)
-	if _, ok, _ := h.store.GetTokenPrincipal(ctx, "clover-laptop"); ok {
+	expect(t, h.post(t, "/principals/dev-laptop/delete", nil), 303)
+	if _, ok, _ := h.store.GetTokenPrincipal(ctx, "dev-laptop"); ok {
 		t.Fatal("token principal not deleted")
 	}
-	expect(t, h.post(t, "/principals/clover-laptop/delete", nil), 404)
+	expect(t, h.post(t, "/principals/dev-laptop/delete", nil), 404)
 }
 
 func TestAssignments(t *testing.T) {
@@ -717,10 +717,10 @@ func TestAssignments(t *testing.T) {
 	ctx := context.Background()
 	h.store.CreateServer(ctx, core.Server{Description: "Test MCP server.", Alias: "web", Kind: core.KindOpen, Transport: core.TransportHTTP, URL: "https://web.example"})
 
-	if rec := h.post(t, "/assignments", url.Values{"principal": {"orbit"}, "server": {"web"}, "assign": {"1"}}); rec.Code != 303 {
+	if rec := h.post(t, "/assignments", url.Values{"principal": {"agent-b"}, "server": {"web"}, "assign": {"1"}}); rec.Code != 303 {
 		t.Fatalf("form assign: %d %s", rec.Code, rec.Body)
 	}
-	if ok, _ := h.store.IsAssigned(ctx, "orbit", "web"); !ok {
+	if ok, _ := h.store.IsAssigned(ctx, "agent-b", "web"); !ok {
 		t.Fatal("not assigned")
 	}
 	expect(t, h.get(t, "/assignments"), 200, `aria-pressed="true"`)
@@ -738,18 +738,18 @@ func TestAssignments(t *testing.T) {
 		h.ui.ServeHTTP(rec, r)
 		return rec
 	}
-	expect(t, api(`{"principal":"orbit","server":"web","assigned":false}`, "application/json", true), 200, `"assigned":false`)
-	if ok, _ := h.store.IsAssigned(ctx, "orbit", "web"); ok {
+	expect(t, api(`{"principal":"agent-b","server":"web","assigned":false}`, "application/json", true), 200, `"assigned":false`)
+	if ok, _ := h.store.IsAssigned(ctx, "agent-b", "web"); ok {
 		t.Fatal("api unassign failed")
 	}
-	expect(t, api(`{"principal":"orbit","server":"ilekun","assigned":true}`, "application/json", true), 200, `"assigned":true`)
-	expect(t, api(`{"principal":"orbit","server":"nebartva","assigned":true}`, "application/json", true), 400, "always on")
-	expect(t, api(`{"principal":"orbit","server":"nebartva","assigned":false}`, "application/json", true), 400, "can't be assigned or unassigned")
-	expect(t, h.post(t, "/assignments", url.Values{"principal": {"orbit"}, "server": {"nebartva"}, "assign": {"0"}}), 400, "always on for every agent")
-	expect(t, api(`{"principal":"orbit","server":"ghost","assigned":true}`, "application/json", true), 404)
-	expect(t, api(`{"principal":"orbit","server":"web","assigned":true}`, "application/json", false), 403)
-	expect(t, api(`{"principal":"orbit","server":"web","assigned":true}`, "text/plain", true), 415)
-	expect(t, api(`{"principal":"orbit", "server":"web", "assigned":true, "", "x":1}`, "application/json", true), 400)
+	expect(t, api(`{"principal":"agent-b","server":"ilekun","assigned":true}`, "application/json", true), 200, `"assigned":true`)
+	expect(t, api(`{"principal":"agent-b","server":"nebartva","assigned":true}`, "application/json", true), 400, "always on")
+	expect(t, api(`{"principal":"agent-b","server":"nebartva","assigned":false}`, "application/json", true), 400, "can't be assigned or unassigned")
+	expect(t, h.post(t, "/assignments", url.Values{"principal": {"agent-b"}, "server": {"nebartva"}, "assign": {"0"}}), 400, "always on for every agent")
+	expect(t, api(`{"principal":"agent-b","server":"ghost","assigned":true}`, "application/json", true), 404)
+	expect(t, api(`{"principal":"agent-b","server":"web","assigned":true}`, "application/json", false), 403)
+	expect(t, api(`{"principal":"agent-b","server":"web","assigned":true}`, "text/plain", true), 415)
+	expect(t, api(`{"principal":"agent-b", "server":"web", "assigned":true, "", "x":1}`, "application/json", true), 400)
 
 	// An agent Nebartva does not register is refused, by the form
 	// and the API alike, and nothing is assigned.
@@ -760,11 +760,11 @@ func TestAssignments(t *testing.T) {
 	}
 	// Nebartva unreachable: refused too, never accepted on a guess.
 	h.agents.set(core.ErrNebartvaUnavailable)
-	if rec := h.post(t, "/assignments", url.Values{"principal": {"orbit"}, "server": {"web"}, "assign": {"1"}}); rec.Code < 400 {
+	if rec := h.post(t, "/assignments", url.Values{"principal": {"agent-b"}, "server": {"web"}, "assign": {"1"}}); rec.Code < 400 {
 		t.Fatalf("assigned while Nebartva is unreachable: %d", rec.Code)
 	}
 	expect(t, h.get(t, "/assignments"), 200, "agent list could not be read")
-	h.agents.set(nil, core.Agent{ID: "orbit", Enabled: true})
+	h.agents.set(nil, core.Agent{ID: "agent-b", Enabled: true})
 
 	// State left for an agent Nebartva no longer lists still gets a row,
 	// marked as such.
@@ -786,12 +786,12 @@ func TestPrincipalsNoStraysWhenListUnreadable(t *testing.T) {
 	h := newHarness(t, nil)
 	ctx := context.Background()
 	h.store.CreateServer(ctx, core.Server{Description: "Test MCP server.", Alias: "web", Kind: core.KindOpen, Transport: core.TransportHTTP, URL: "https://web.example"})
-	h.agents.set(nil, core.Agent{ID: "orbit", Enabled: true})
-	h.store.Assign(ctx, "orbit", "web")
+	h.agents.set(nil, core.Agent{ID: "agent-b", Enabled: true})
+	h.store.Assign(ctx, "agent-b", "web")
 	h.store.Assign(ctx, "stranger", "web")
 	// Readable: only the agent Nebartva lacks is a stray.
 	body := h.get(t, "/principals").Body.String()
-	if !strings.Contains(body, `id="s-stranger"`) || strings.Contains(body, `id="s-orbit"`) {
+	if !strings.Contains(body, `id="s-stranger"`) || strings.Contains(body, `id="s-agent-b"`) {
 		t.Fatalf("strays with the list readable: %s", body)
 	}
 	for _, err := range []error{core.ErrNebartvaUnavailable, core.ErrAgentListNotPermitted} {
@@ -812,11 +812,11 @@ func TestPrincipalsNoStraysWhenListUnreadable(t *testing.T) {
 // column including profiles, and without a toggle anywhere.
 func TestLockedNebartvaRow(t *testing.T) {
 	h := newHarness(t, nil)
-	h.agents.set(nil, core.Agent{ID: "orbit", Enabled: true})
+	h.agents.set(nil, core.Agent{ID: "agent-b", Enabled: true})
 	ctx := context.Background()
 	h.store.CreateServer(ctx, core.Server{Description: "Test MCP server.", Alias: "web", Kind: core.KindOpen, Transport: core.TransportHTTP, URL: "https://web.example"})
-	h.store.CreateTokenPrincipal(ctx, "cobalt")
-	if _, err := h.store.AddProfile(ctx, "orbit", "hooks", ""); err != nil {
+	h.store.CreateTokenPrincipal(ctx, "workstation")
+	if _, err := h.store.AddProfile(ctx, "agent-b", "hooks", ""); err != nil {
 		t.Fatal(err)
 	}
 	body := h.get(t, "/assignments").Body.String()
@@ -833,7 +833,7 @@ func TestLockedNebartvaRow(t *testing.T) {
 	if !strings.Contains(locked, `<span class="alias">Grant tools</span>`) || !strings.Contains(locked, `<span class="dname mono">nebartva</span>`) || strings.Contains(locked, "<form") || strings.Contains(locked, "<button") {
 		t.Fatalf("locked row: %s", locked)
 	}
-	for _, id := range []string{"orbit", "orbit@hooks", "ilekun.cobalt"} {
+	for _, id := range []string{"agent-b", "agent-b@hooks", "ilekun.workstation"} {
 		if !strings.Contains(locked, `<td class="cell locked`) || !strings.Contains(locked, `aria-label="`+id+` × nebartva: always on"`) {
 			t.Fatalf("no locked cell for %s: %s", id, locked)
 		}
@@ -874,14 +874,14 @@ type gatewayEngine struct{ fakeEngine }
 func (gatewayEngine) Health() []core.ServerHealth {
 	now := time.Now()
 	return []core.ServerHealth{
-		{Alias: "almanac", State: core.HealthHealthy, Detail: "Listed 1 tool as ilekun.gateway.", CheckedAt: now, ToolsKnown: true, ToolCount: 1, ListedAt: now},
+		{Alias: "docs", State: core.HealthHealthy, Detail: "Listed 1 tool as ilekun.gateway.", CheckedAt: now, ToolsKnown: true, ToolCount: 1, ListedAt: now},
 		{Alias: "vault", State: core.HealthNeedsGrant, Detail: "Answers ilekun.gateway but needs a grant to list its tools: Nebartva grant required: vault.list.",
 			CheckedAt: now, LastError: "listing as ilekun.gateway refused: Nebartva grant required: vault.list", LastErrAt: now},
 	}
 }
 
 func (gatewayEngine) ToolListing(alias string) (core.ToolListing, bool) {
-	if alias != "almanac" {
+	if alias != "docs" {
 		return core.ToolListing{}, false
 	}
 	return core.ToolListing{Alias: alias, At: time.Now(), Tools: []json.RawMessage{json.RawMessage(`{"name":"search_knowledge"}`)}}, true
@@ -894,14 +894,14 @@ func TestGatewayListingOnServerPages(t *testing.T) {
   validation_token: test-validation-token-0123456789abcdef
 `)
 	ctx := context.Background()
-	for _, alias := range []string{"almanac", "vault"} {
+	for _, alias := range []string{"docs", "vault"} {
 		if _, err := h.store.CreateServer(ctx, core.Server{Description: "Test MCP server.", Alias: alias, Kind: core.KindNebartva, Transport: core.TransportHTTP, URL: "https://" + alias + ".example/mcp",
 			NebartvaService: alias, Enabled: true}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	expect(t, h.get(t, "/servers"), 200, `class="pill solid h-healthy"`, `class="pill solid h-needs_grant">needs grant</span>`, "need a grant to list")
-	expect(t, h.get(t, "/servers/almanac"), 200, "search_knowledge", "by Ilekun as <span class=\"mono\">ilekun.gateway</span>",
+	expect(t, h.get(t, "/servers/docs"), 200, "search_knowledge", "by Ilekun as <span class=\"mono\">ilekun.gateway</span>",
 		"listing as <span class=\"mono\">ilekun.gateway</span>, Ilekun's discovery identity, every 30 minutes")
 	expect(t, h.get(t, "/servers/vault"), 200, "needs grant", "Nebartva grant required: vault.list", "the server wants a grant to list")
 	// The identity is no principal and can't be assigned.
@@ -920,7 +920,9 @@ func TestToolGrantsThroughUI(t *testing.T) {
 	if _, err := h.store.CreateServer(ctx, core.Server{Description: "GitHub.", Alias: "gh", Kind: core.KindGranted, Transport: core.TransportHTTP, URL: "https://gh.example/mcp", Enabled: true}); err != nil {
 		t.Fatal(err)
 	}
-	expect(t, h.get(t, "/servers/gh"), 200, `id="grants"`, "unassigned: write", "unassigned: read", "Save tool grants", "Set checked")
+	expect(t, h.get(t, "/servers/gh"), 200, `id="grants"`, `href="/servers/gh/grants"`, "Manage tool grants")
+	expect(t, h.get(t, "/servers/gh/grants"), 200, `id="grant-matrix"`, `data-tool="delete_repo"`, `data-tool="list_issues"`,
+		`class="matrix" id="grant-matrix"`, `aria-label="delete_repo × write"`, "by hint", "default: needs write", "default: needs read")
 
 	expect(t, h.post(t, "/servers/gh/grants/add", url.Values{"name": {"admin"}, "description": {"Deletes repositories."}}), http.StatusSeeOther)
 	expect(t, h.post(t, "/servers/gh/grants/add", url.Values{"name": {"write"}, "description": {"x"}}), http.StatusBadRequest, "built in")
@@ -929,8 +931,25 @@ func TestToolGrantsThroughUI(t *testing.T) {
 	if srv.ToolGrants.Tools["delete_repo"] != "admin" || len(srv.ToolGrants.Tools) != 1 {
 		t.Fatalf("policy %+v", srv.ToolGrants)
 	}
-	page := h.get(t, "/servers/gh")
-	expect(t, page, 200, `<option value="admin" selected>admin</option>`, "Deletes repositories.", `{"server": "gh", "access": "admin"}`)
+	page := h.get(t, "/servers/gh/grants")
+	expect(t, page, 200, "Deletes repositories.", `class="toggle on" data-grant="admin"`, "needs admin")
+
+	// A matrix cell sets one tool's grant in place.
+	set := func(body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPost, "https://ilekun.example/api/servers/gh/tool-grants", strings.NewReader(body))
+		r.RemoteAddr = proxyIP
+		setIdentity(r)
+		r.Header.Set("Origin", origin)
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set(CSRFHeader, h.ui.csrfToken(operator))
+		rec := httptest.NewRecorder()
+		h.ui.ServeHTTP(rec, r)
+		return rec
+	}
+	expect(t, set(`{"tool":"list_issues","grant":"closed","read_only":true}`), 200, `"assigned":"closed"`, `"needs":"closed"`)
+	expect(t, set(`{"tool":"list_issues","grant":"","read_only":true}`), 200, `"assigned":""`, `"needs":"read"`)
+	expect(t, set(`{"tool":"list_issues","grant":"nope"}`), 400)
+	expect(t, set(`{"grant":"read"}`), 400)
 
 	// Saving the definition keeps the policy.
 	expect(t, h.post(t, "/servers/gh", url.Values{"display_name": {"GitHub"}, "description": {"GitHub."}, "kind": {"granted"}, "transport": {"http"}, "url": {"https://gh.example/mcp"},
@@ -945,14 +964,17 @@ func TestToolGrantsThroughUI(t *testing.T) {
 		t.Fatalf("after removal %+v", srv.ToolGrants)
 	}
 
-	// One catch-all grant for unassigned tools, then open one tool with a
-	// bulk set; removing the catch-all closes the rest instead of opening
-	// them to read or write.
+	// One catch-all grant for unassigned tools, then open one tool;
+	// removing the catch-all closes the rest instead of opening them to
+	// read or write.
 	expect(t, h.post(t, "/servers/gh/grants/add", url.Values{"name": {"extra"}, "description": {"Everything else."}}), http.StatusSeeOther)
 	expect(t, h.post(t, "/servers/gh/grants/unassigned", url.Values{"unassigned": {"extra"}}), http.StatusSeeOther)
-	expect(t, h.get(t, "/servers/gh"), 200, "unassigned: extra", "unassigned tools</span>")
-	expect(t, h.post(t, "/servers/gh/grants/tools", url.Values{"action": {"bulk"}, "bulk_grant": {"read"}}), http.StatusBadRequest, "Check the tools")
-	expect(t, h.post(t, "/servers/gh/grants/tools", url.Values{"action": {"bulk"}, "bulk_grant": {"read"}, "pick": {"list_issues"}}), http.StatusSeeOther)
+	expect(t, h.get(t, "/servers/gh/grants"), 200, `aria-pressed="true" aria-label="Default × extra"`, "default: needs extra")
+	rec := h.post(t, "/servers/gh/grants/tools", url.Values{"tool": {"list_issues"}, "grant:list_issues": {"read"}})
+	expect(t, rec, http.StatusSeeOther)
+	if loc := rec.Header().Get("Location"); !strings.HasSuffix(loc, "#tool-list_issues") {
+		t.Fatalf("redirect %q", loc)
+	}
 	srv, _, _ = h.store.Server(ctx, "gh")
 	if srv.ToolGrants.Unassigned != "extra" || srv.ToolGrants.Tools["list_issues"] != "read" || len(srv.ToolGrants.Tools) != 1 {
 		t.Fatalf("catch-all policy %+v", srv.ToolGrants)
@@ -961,7 +983,13 @@ func TestToolGrantsThroughUI(t *testing.T) {
 	if srv, _, _ := h.store.Server(ctx, "gh"); srv.ToolGrants.Unassigned != "closed" {
 		t.Fatalf("removing the catch-all didn't close: %+v", srv.ToolGrants)
 	}
-	expect(t, h.get(t, "/servers/gh"), 200, "unassigned: closed")
+	expect(t, h.get(t, "/servers/gh/grants"), 200, `aria-pressed="true" aria-label="Default × closed"`)
+	expect(t, h.get(t, "/servers/gh"), 200, "Tools on <em>Default</em> need closed")
+	// A server of another kind has no tool grants page.
+	if _, err := h.store.CreateServer(ctx, core.Server{Description: "Open.", Alias: "op", Kind: core.KindOpen, Transport: core.TransportHTTP, URL: "https://op.example/mcp", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, h.get(t, "/servers/op/grants"), http.StatusSeeOther)
 	expect(t, h.post(t, "/servers/gh/grants/unassigned", url.Values{"unassigned": {"nope"}}), http.StatusBadRequest)
 }
 
@@ -971,8 +999,8 @@ type companionEngine struct{ gatewayEngine }
 
 func (companionEngine) CompanionRoutes(alias string) (core.CompanionRoutes, bool) {
 	switch alias {
-	case "almanac":
-		return core.CompanionRoutes{Origin: "https://almanac.example", Routes: []string{"POST /v1/password/prepare", "POST /v1/password/acquire"}, SeenAt: time.Now()}, true
+	case "docs":
+		return core.CompanionRoutes{Origin: "https://docs.example", Routes: []string{"POST /v1/password/prepare", "POST /v1/password/acquire"}, SeenAt: time.Now()}, true
 	case "vault":
 		return core.CompanionRoutes{Origin: "https://vault.example", SeenAt: time.Now()}, true
 	}
@@ -986,7 +1014,7 @@ func TestCompanionSigningOnServerPages(t *testing.T) {
   validation_token: test-validation-token-0123456789abcdef
 `)
 	ctx := context.Background()
-	for _, alias := range []string{"almanac", "vault", "fresh"} {
+	for _, alias := range []string{"docs", "vault", "fresh"} {
 		if _, err := h.store.CreateServer(ctx, core.Server{Description: "Test MCP server.", Alias: alias, Kind: core.KindNebartva, Transport: core.TransportHTTP, URL: "https://" + alias + ".example/mcp",
 			NebartvaService: alias, Enabled: true}); err != nil {
 			t.Fatal(err)
@@ -999,8 +1027,8 @@ func TestCompanionSigningOnServerPages(t *testing.T) {
 		`title="POST /v1/password/prepare, POST /v1/password/acquire"`, `data-label="Companion signing" data-v="0"`, "none advertised",
 		`data-label="Companion signing" data-v="-1"`, "not seen yet", "Only Nebartva-authorized servers advertise companion routes")
 	expect(t, h.get(t, "/servers?sort=companion&dir=desc"), 200, `aria-sort="descending"`)
-	expect(t, h.get(t, "/servers/almanac"), 200, `id="companion"`, "Always on.", "pw.oripoto/companion-http",
-		`<span class="mono">https://almanac.example</span>`, "<code>POST /v1/password/prepare</code>", "<code>POST /v1/password/acquire</code>")
+	expect(t, h.get(t, "/servers/docs"), 200, `id="companion"`, "Always on.", "pw.oripoto/companion-http",
+		`<span class="mono">https://docs.example</span>`, "<code>POST /v1/password/prepare</code>", "<code>POST /v1/password/acquire</code>")
 	expect(t, h.get(t, "/servers/vault"), 200, "The server advertises no companion routes.")
 	expect(t, h.get(t, "/servers/fresh"), 200, "Not seen yet.")
 	if strings.Contains(h.get(t, "/servers/web").Body.String(), `id="companion"`) {
@@ -1123,16 +1151,16 @@ func TestProfilesThroughUI(t *testing.T) {
 	ctx := context.Background()
 	h.store.CreateServer(ctx, core.Server{Description: "Test MCP server.", Alias: "web", Kind: core.KindOpen, Transport: core.TransportHTTP, URL: "https://web.example"})
 	h.store.CreateServer(ctx, core.Server{Description: "Test MCP server.", Alias: "mail", Kind: core.KindOpen, Transport: core.TransportHTTP, URL: "https://mail.example"})
-	if _, _, err := h.store.CreateTokenPrincipal(ctx, "cobalt"); err != nil {
+	if _, _, err := h.store.CreateTokenPrincipal(ctx, "workstation"); err != nil {
 		t.Fatal(err)
 	}
 
-	expect(t, h.get(t, "/principals"), 200, `id="profiles"`, `action="/profiles"`, `<option value="auden">`, `<option value="ilekun.cobalt">`, "No profiles.")
+	expect(t, h.get(t, "/principals"), 200, `id="profiles"`, `action="/profiles"`, `<option value="auden">`, `<option value="ilekun.workstation">`, "No profiles.")
 	rec := h.post(t, "/profiles", url.Values{"principal": {"auden"}, "name": {"nightly-jobs"}, "note": {"Nightly jobs"}})
 	if rec.Code != 303 || !strings.Contains(rec.Header().Get("Location"), "done=profile-added") {
 		t.Fatalf("add profile: %d %s", rec.Code, rec.Header().Get("Location"))
 	}
-	if rec := h.post(t, "/profiles", url.Values{"principal": {"ilekun.cobalt"}, "name": {"ci"}}); rec.Code != 303 {
+	if rec := h.post(t, "/profiles", url.Values{"principal": {"ilekun.workstation"}, "name": {"ci"}}); rec.Code != 303 {
 		t.Fatalf("add token principal profile: %d %s", rec.Code, rec.Body)
 	}
 	expect(t, h.post(t, "/profiles", url.Values{"principal": {"auden"}, "name": {"Bad Name"}}), 400, "profile name must match")
@@ -1158,7 +1186,7 @@ func TestProfilesThroughUI(t *testing.T) {
 	for _, m := range order {
 		got = append(got, m[1])
 	}
-	if want := "auden,auden@nightly-jobs,zed,ilekun.cobalt,ilekun.cobalt@ci"; strings.Join(got, ",") != want {
+	if want := "auden,auden@nightly-jobs,zed,ilekun.workstation,ilekun.workstation@ci"; strings.Join(got, ",") != want {
 		t.Fatalf("matrix columns %v, want %s", got, want)
 	}
 	expect(t, h.get(t, "/assignments"), 200, `class="col profile"`, `href="/principals#p-auden~nightly-jobs"`, `>auden@<wbr>nightly-<wbr>jobs</a>`, `aria-label="auden@nightly-jobs × web"`, `class="col group-start"`)
@@ -1176,7 +1204,7 @@ func TestProfilesThroughUI(t *testing.T) {
 	}
 	expect(t, h.get(t, "/status"), 200, "https://ilekun.example/mcp", "https://ilekun.example/mcp/p/&lt;profile&gt;", "/mcp/p/*")
 
-	h.store.Record(core.Activity{At: time.Now(), PrincipalID: "ilekun.cobalt", Profile: "ci", Alias: "web", Method: "tools/call", Name: "x", Outcome: "ok"})
+	h.store.Record(core.Activity{At: time.Now(), PrincipalID: "ilekun.workstation", Profile: "ci", Alias: "web", Method: "tools/call", Name: "x", Outcome: "ok"})
 	waitFor(t, func() bool { return strings.Contains(h.get(t, "/activity").Body.String(), "profile-of") })
 	expect(t, h.get(t, "/activity"), 200, `<span class="mono">ci</span>`)
 }

@@ -188,7 +188,7 @@ func startIntegration(t *testing.T) *integration {
 	t.Cleanup(callbackServer.Close)
 
 	it.bearer = "ilk_" + randomSecret(t)
-	it.principal = core.Principal{Kind: core.PrincipalToken, ID: "ilekun.clover-laptop", RuntimeID: "ilekun", TokenID: "tok-" + randomSecret(t)[:12]}
+	it.principal = core.Principal{Kind: core.PrincipalToken, ID: "ilekun.dev-laptop", RuntimeID: "ilekun", TokenID: "tok-" + randomSecret(t)[:12]}
 	it.auth = nebartva.NewAuthenticator(it.client, itTokens{bearer: it.bearer, principal: it.principal})
 	it.proxy = nebartvaproxy.New(it.client, nil)
 
@@ -213,8 +213,8 @@ request_attestation:
     - id: host-signer
       enabled: true
       public_keys: [%q]
-      allowed_agents: [fossil]
-      allowed_runtimes: [agent-host]
+      allowed_agents: [agent-a]
+      allowed_runtimes: [agent-runtime]
     # Ilekun signs for its token principals and relays agents' attestations
     # to upstream services.
     - id: ilekun
@@ -241,7 +241,7 @@ browser:
   allowed_groups: [%s]
 channels: {}
 agents:
-  - id: fossil
+  - id: agent-a
     enabled: true
     public_keys: [%q]
 principal_issuers:
@@ -341,12 +341,12 @@ func mcpRequest(credential map[string]string, body []byte, idempotencyKey string
 	return r
 }
 
-// agentAttestation mints what fossil's local request signer would send to
+// agentAttestation mints what agent-a's local request signer would send to
 // Ilekun for the given request.
 func (it *integration) agentAttestation(body []byte, idempotencyKey string) string {
 	it.t.Helper()
 	now := time.Now().Unix()
-	local, err := mint.LocalSession(it.agentKey, mint.LocalSessionClaims{AgentID: "fossil", SessionID: "fossil-session", RuntimeID: "agent-host", IssuedAt: now, ExpiresAt: now + 300})
+	local, err := mint.LocalSession(it.agentKey, mint.LocalSessionClaims{AgentID: "agent-a", SessionID: "agent-a-session", RuntimeID: "agent-runtime", IssuedAt: now, ExpiresAt: now + 300})
 	if err != nil {
 		it.t.Fatal(err)
 	}
@@ -525,7 +525,7 @@ func TestIntegrationAgentAndRelay(t *testing.T) {
 		return mcpRequest(map[string]string{"Nebartva-Request": attestation}, body, "idem-agent")
 	}
 	in, _, err := it.auth.Authenticate(ctx, agentRequest(), body, nil)
-	want := core.Principal{Kind: core.PrincipalAgent, ID: "fossil", RuntimeID: "agent-host"}
+	want := core.Principal{Kind: core.PrincipalAgent, ID: "agent-a", RuntimeID: "agent-runtime"}
 	if err != nil || in.Principal != want {
 		t.Fatalf("agent authenticate: %+v %v", in.Principal, err)
 	}
@@ -540,7 +540,7 @@ func TestIntegrationAgentAndRelay(t *testing.T) {
 	other := it.agentAttestation(body, "idem-cap")
 	read := &core.Capability{Type: "ilekun.server", Payload: json.RawMessage(`{"server":"files","access":"read"}`)}
 	capIn, decision, err := it.auth.Authenticate(ctx, mcpRequest(map[string]string{"Nebartva-Request": other}, body, "idem-cap"), body, read)
-	if err != nil || decision.Allowed || decision.Reason != "no_matching_grant" || capIn.Principal.ID != "fossil" {
+	if err != nil || decision.Allowed || decision.Reason != "no_matching_grant" || capIn.Principal.ID != "agent-a" {
 		t.Fatalf("agent authorize: %+v %+v %v", capIn.Principal, decision, err)
 	}
 
@@ -563,10 +563,10 @@ func TestIntegrationAgentAndRelay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if answer := it.upstreamAuthenticate(relayed, observed); answer["authenticated"] != true || answer["agent_id"] != "fossil" {
+	if answer := it.upstreamAuthenticate(relayed, observed); answer["authenticated"] != true || answer["agent_id"] != "agent-a" {
 		t.Fatalf("relayed attestation: %v", answer)
 	}
-	t.Logf("upstream accepted the relayed attestation for fossil")
+	t.Logf("upstream accepted the relayed attestation for agent-a")
 	tampered, _ := it.client.AttestUpstream(ctx, in, "upstream", upstream(), rewritten)
 	if answer := it.upstreamAuthenticate(tampered, mint.NewBinding("POST", "/mcp?v=1", "application/json", "idem-relay", body)); answer["authenticated"] != false || answer["reason"] != "request_binding_mismatch" {
 		t.Fatalf("tampered relayed request: %v", answer)

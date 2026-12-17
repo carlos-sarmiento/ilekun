@@ -17,7 +17,7 @@ func TestProfiles(t *testing.T) {
 	if _, err := f.s.CreateServer(ctx, httpServer("mail")); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.s.CreateTokenPrincipal(ctx, "cobalt"); err != nil {
+	if _, _, err := f.s.CreateTokenPrincipal(ctx, "workstation"); err != nil {
 		t.Fatal(err)
 	}
 	f.rec.take()
@@ -26,7 +26,7 @@ func TestProfiles(t *testing.T) {
 	// principal must be a well-formed agent or an existing token principal.
 	for _, c := range []struct{ principal, name, note string }{
 		{"auden", "", ""},
-		{"auden", "Binder", ""},
+		{"auden", "Notes", ""},
 		{"auden", "-x", ""},
 		{"auden", "a_b", ""},
 		{"auden", strings.Repeat("a", 33), ""},
@@ -54,7 +54,7 @@ func TestProfiles(t *testing.T) {
 	if _, err := f.s.AddProfile(ctx, "auden", "pr-checks", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.AddProfile(ctx, "ilekun.cobalt", "ci", "CI runs"); err != nil {
+	if _, err := f.s.AddProfile(ctx, "ilekun.workstation", "ci", "CI runs"); err != nil {
 		t.Fatalf("token principal profile: %v", err)
 	}
 	all, err := f.s.ListProfiles(ctx, "")
@@ -70,7 +70,7 @@ func TestProfiles(t *testing.T) {
 	if ok, err := f.s.HasProfile(ctx, "auden", "pr-checks"); err != nil || !ok {
 		t.Fatalf("HasProfile: %v %v", ok, err)
 	}
-	if ok, _ := f.s.HasProfile(ctx, "fossil", "pr-checks"); ok {
+	if ok, _ := f.s.HasProfile(ctx, "agent-a", "pr-checks"); ok {
 		t.Fatal("HasProfile matched another principal's profile")
 	}
 
@@ -191,10 +191,10 @@ func TestProfileMigration(t *testing.T) {
 	migrations = saved[:2]
 	f := newFixture(t)
 	if _, err := f.s.db.Exec(`INSERT INTO sessions (id, principal_id, token_id, version, client_info, capabilities, log_level, created_at, last_used_at)
-VALUES ('old', 'orbit', '', '2025-11-25', '', '{}', '', ?, ?)`, ms(f.clock.Now()), ms(f.clock.Now())); err != nil {
+VALUES ('old', 'agent-b', '', '2025-11-25', '', '{}', '', ?, ?)`, ms(f.clock.Now()), ms(f.clock.Now())); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.db.Exec(`INSERT INTO activity (at, principal_id, alias, method, name, outcome, latency_us) VALUES (?, 'orbit', 'web', 'tools/call', 'x', 'ok', 1)`, ms(f.clock.Now())); err != nil {
+	if _, err := f.s.db.Exec(`INSERT INTO activity (at, principal_id, alias, method, name, outcome, latency_us) VALUES (?, 'agent-b', 'web', 'tools/call', 'x', 'ok', 1)`, ms(f.clock.Now())); err != nil {
 		t.Fatal(err)
 	}
 	f.s.Close()
@@ -203,13 +203,13 @@ VALUES ('old', 'orbit', '', '2025-11-25', '', '{}', '', ?, ?)`, ms(f.clock.Now()
 	if v, _ := s.SchemaVersion(ctx); v != len(migrations) {
 		t.Fatalf("version %d", v)
 	}
-	if sess, ok, err := s.GetSession(ctx, "old"); err != nil || !ok || sess.Profile != "" || sess.PrincipalID != "orbit" {
+	if sess, ok, err := s.GetSession(ctx, "old"); err != nil || !ok || sess.Profile != "" || sess.PrincipalID != "agent-b" {
 		t.Fatalf("migrated session: %+v %v %v", sess, ok, err)
 	}
 	if all, err := s.RecentActivity(ctx, ActivityFilter{}); err != nil || len(all) != 1 || all[0].Profile != "" {
 		t.Fatalf("migrated activity: %+v %v", all, err)
 	}
-	if _, err := s.AddProfile(ctx, "orbit", "hooks", ""); err != nil {
+	if _, err := s.AddProfile(ctx, "agent-b", "hooks", ""); err != nil {
 		t.Fatal(err)
 	}
 }

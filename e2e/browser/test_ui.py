@@ -2,7 +2,7 @@
 
 Run through run.sh, which starts Ilekun behind an identity-injecting proxy,
 an open HTTP fixture server, and Nebartva-aware fixtures that answer 401
-without an attestation: almanac lists to Ilekun's discovery identity
+without an attestation: docs lists to Ilekun's discovery identity
 ilekun.gateway, locker needs a grant to list (403), and sealed refuses the
 identity (401). The tests run in file order against one Ilekun
 instance and drive the UI the way an operator does: real clicks, real form
@@ -25,7 +25,7 @@ BASE = os.environ["BASE_URL"]
 FIXTURE = os.environ["FIXTURE_STDIO"]
 MCP_URL = os.environ["MCP_URL"]
 WEB_URL = os.environ["WEB_URL"]
-ALMANAC_URL = os.environ["ALMANAC_URL"]
+DOCS_URL = os.environ["DOCS_URL"]
 DOWN_URL = os.environ["DOWN_URL"]
 LOCKER_URL = os.environ["LOCKER_URL"]
 SEALED_URL = os.environ["SEALED_URL"]
@@ -281,7 +281,7 @@ def test_add_servers_of_each_kind(page: Page):
     add_server(page, "web", "Web fixture over HTTP", url=WEB_URL)
     add_server(page, "remote", "Remote API", kind="granted", url="https://remote.invalid/mcp",
                credentials="token=Authorization")
-    add_server(page, "almanac", "Almanac knowledge base", kind="nebartva", url=ALMANAC_URL, service="almanac")
+    add_server(page, "docs", "Docs knowledge base", kind="nebartva", url=DOCS_URL, service="docs")
     add_server(page, "kanban", "Kanban tasks", kind="nebartva", url=DOWN_URL, service="kanban")
     add_server(page, "locker", "Locker files", kind="nebartva", url=LOCKER_URL, service="locker")
     add_server(page, "sealed", "Sealed archive", kind="nebartva", url=SEALED_URL, service="sealed")
@@ -289,20 +289,20 @@ def test_add_servers_of_each_kind(page: Page):
     add_server(page, "old", "Old stdio tool", transport="stdio", command=FIXTURE, enabled=False)
     page.goto(BASE + "/servers")
     expect(page.locator("tbody tr")).to_have_count(9)
-    for alias, kind in [("fx", "open"), ("web", "open"), ("remote", "granted"), ("almanac", "nebartva"), ("kanban", "nebartva"),
+    for alias, kind in [("fx", "open"), ("web", "open"), ("remote", "granted"), ("docs", "nebartva"), ("kanban", "nebartva"),
                         ("locker", "nebartva"), ("sealed", "nebartva")]:
         expect(row(page, alias).locator(".kind")).to_have_text(kind)
         expect(row(page, alias).locator(".kind")).to_have_class(f"kind kind-{kind}")
 
 
 def test_health_reflects_reality(page: Page):
-    wait_health(page, {"fx": "healthy", "web": "healthy", "almanac": "healthy", "kanban": "down", "locker": "needs grant",
+    wait_health(page, {"fx": "healthy", "web": "healthy", "docs": "healthy", "kanban": "down", "locker": "needs grant",
                        "sealed": "reachable", "ghost": "down", "remote": "down", "old": "not checked"})
     assert "unknown" not in page.locator("tbody").inner_text().lower()
     for cell in page.locator('td[data-label="Health"]').all():
         expect(cell).to_have_text(cell.locator(".pill").inner_text())
     page.screenshot(path=f"{SHOTS}/servers-health-pills.png", full_page=True)
-    for alias in ("web", "almanac"):
+    for alias in ("web", "docs"):
         expect(row(page, alias).locator('td[data-label="Tools"]')).to_have_text(re.compile(r"^\d+$"))
     for alias in ("locker", "sealed"):
         expect(row(page, alias).locator('td[data-label="Tools"]')).to_have_text("—")
@@ -312,7 +312,7 @@ def test_health_reflects_reality(page: Page):
     expect(page.locator(".tally")).to_contain_text("1 reachable")
     expect(page.locator(".tally")).to_contain_text("3 down")
     # Health pills are solid, saturated fills; never a pastel tint.
-    for alias, rgb in [("fx", GREEN), ("almanac", GREEN), ("locker", AMBER), ("sealed", BLUE), ("kanban", RED)]:
+    for alias, rgb in [("fx", GREEN), ("docs", GREEN), ("locker", AMBER), ("sealed", BLUE), ("kanban", RED)]:
         pill = row(page, alias).locator('td[data-label="Health"] .pill')
         assert pill.evaluate("e => getComputedStyle(e).backgroundColor") == rgb
         assert pill.evaluate("e => getComputedStyle(e).color") == "rgb(255, 255, 255)"
@@ -326,7 +326,7 @@ def test_health_reflects_reality(page: Page):
 
 def test_servers_table_sorts(page: Page, ctx):
     page.goto(BASE + "/servers")
-    names = ["almanac", "fx", "ghost", "kanban", "locker", "old", "remote", "sealed", "web"]
+    names = ["docs", "fx", "ghost", "kanban", "locker", "old", "remote", "sealed", "web"]
     assert aliases(page) == names
     server = page.locator("thead th", has_text="Server")
     expect(server).to_have_attribute("aria-sort", "ascending")
@@ -357,12 +357,12 @@ def test_servers_table_sorts(page: Page, ctx):
     tools.get_by_role("link").click()
     tools.get_by_role("link").click()
     expect(tools).to_have_attribute("aria-sort", "descending")
-    assert aliases(page)[0] in ("fx", "web", "almanac")
+    assert aliases(page)[0] in ("fx", "web", "docs")
 
     # The URL keeps the order across a reload, rendered by the server.
     page.reload()
     expect(tools).to_have_attribute("aria-sort", "descending")
-    assert aliases(page)[0] in ("fx", "web", "almanac")
+    assert aliases(page)[0] in ("fx", "web", "docs")
 
     # Without JavaScript the header links sort on the server.
     context, nojs, watch = other_context(ctx, java_script_enabled=False)
@@ -381,7 +381,7 @@ def test_servers_table_sorts(page: Page, ctx):
 
 
 def test_no_credentials_section_when_none_declared(page: Page):
-    for alias in ("web", "almanac", "kanban", "locker", "ghost"):
+    for alias in ("web", "docs", "kanban", "locker", "ghost"):
         page.goto(BASE + "/servers/" + alias)
         expect(page.locator("h1")).to_have_text(alias)
         expect(page.locator("#credentials")).to_have_count(0)
@@ -422,7 +422,7 @@ def test_create_principal_shows_token_once(page: Page):
     page.get_by_role("link", name="Done").click()
     expect(page.locator("main")).to_contain_text("ilekun.claude-test")
     assert token not in page.content()
-    page.locator('form[action="/principals"] input[name="name"]').fill("cobalt-laptop")
+    page.locator('form[action="/principals"] input[name="name"]').fill("team-laptop")
     page.get_by_role("button", name="Create and show token").click()
     page.get_by_role("link", name="Done").click()
 
@@ -448,7 +448,7 @@ def test_agents_come_from_nebartva(page: Page):
     page.goto(BASE + "/principals")
     expect(page.locator('form[action="/agents"]')).to_have_count(0)
     expect(page.get_by_role("button", name="Add agent")).to_have_count(0)
-    for agent in ("hazel", "kappa", "orbit"):
+    for agent in ("hazel", "kappa", "agent-b"):
         expect(page.locator(f"tr#p-{agent}")).to_contain_text("enabled")
     expect(page.locator(".pk-agent")).to_have_count(3)
     expect(page.locator(".pk-token")).to_have_count(2)
@@ -458,20 +458,20 @@ def test_agents_come_from_nebartva(page: Page):
 def test_assignment_matrix_has_servers_as_rows(page: Page):
     page.goto(BASE + "/assignments")
     heads = page.locator("table.matrix tbody th[scope=row] .dname").all_inner_texts()
-    assert heads == ["nebartva", "access", "ilekun", "almanac", "fx", "ghost", "kanban", "locker", "old", "remote", "sealed", "web"], heads
+    assert heads == ["nebartva", "access", "ilekun", "docs", "fx", "ghost", "kanban", "locker", "old", "remote", "sealed", "web"], heads
     names = page.locator("table.matrix tbody th[scope=row] .alias").all_inner_texts()
-    assert names == ["Grant tools", "Temporary MCP access", "Management tools", "Almanac knowledge base",
+    assert names == ["Grant tools", "Temporary MCP access", "Management tools", "Docs knowledge base",
                      "Fixture over stdio", "Retired search", "Kanban tasks", "Locker files", "Old stdio tool",
                      "Remote API", "Sealed archive", "Web fixture over HTTP"], names
     cols = page.locator("table.matrix thead th.col .col-id").all_inner_texts()
     # Ilekun's discovery identity is no principal and can't be assigned.
-    assert cols == ["hazel", "kappa", "orbit", "ilekun.claude-test", "ilekun.cobalt-laptop"], cols
+    assert cols == ["agent-b", "hazel", "kappa", "ilekun.claude-test", "ilekun.team-laptop"], cols
     expect(page.locator('table.matrix thead th[data-kind="agent"]')).to_have_count(3)
     expect(page.locator('table.matrix thead th[data-kind="token"]')).to_have_count(2)
     # A header is the identity's name only, linking to its details.
     expect(page.locator("table.matrix thead th.col .pk-agent, table.matrix thead th.col .col-note")).to_have_count(0)
-    link = page.locator('table.matrix thead th[data-principal="orbit"] a.col-id')
-    expect(link).to_have_attribute("href", "/principals#p-orbit")
+    link = page.locator('table.matrix thead th[data-principal="agent-b"] a.col-id')
+    expect(link).to_have_attribute("href", "/principals#p-agent-b")
     expect(page.locator("table.matrix tbody tr.off")).to_have_count(1)
 
 
@@ -517,17 +517,17 @@ def test_nebartva_row_is_locked(page: Page, ctx):
     expect(locked_cells(page)).to_have_count(columns)
     expect(locked.locator("span.lock.on")).to_have_count(columns)
     expect(locked.locator("button, form, input, a")).to_have_count(0)
-    for identity in ("orbit", "hazel", "ilekun.claude-test", "ilekun.cobalt-laptop"):
+    for identity in ("agent-b", "hazel", "ilekun.claude-test", "ilekun.team-laptop"):
         cell = page.get_by_role("img", name=f"{identity} × nebartva: always on")
         expect(cell).to_be_visible()
         expect(cell).to_have_attribute("title", f"nebartva is always on for {identity} and can't be unassigned")
     expect(page.locator('table.matrix tbody tr[data-locked] td[data-principal="ilekun.gateway"]')).to_have_count(0)
     # Locked, not a toggle: neutral gray box, gray check, not-allowed cursor.
-    cell = page.get_by_role("img", name="orbit × nebartva: always on")
+    cell = page.get_by_role("img", name="agent-b × nebartva: always on")
     style = cell.evaluate("""e => { const s = getComputedStyle(e), a = getComputedStyle(e, '::after');
         return [s.backgroundColor, s.borderTopStyle, s.cursor, a.borderLeftColor]; }""")
     assert style == ["rgb(244, 245, 246)", "dashed", "not-allowed", "rgb(75, 85, 99)"], style
-    toggle = page.get_by_label("orbit × ilekun")
+    toggle = page.get_by_label("agent-b × ilekun")
     expect(toggle).to_have_attribute("aria-pressed", re.compile("true|false"))
     # Clicking a locked cell sends nothing and changes nothing.
     sent = []
@@ -554,7 +554,7 @@ def test_nebartva_row_is_locked(page: Page, ctx):
                 const csrf = document.querySelector('meta[name="csrf-token"]').content;
                 const r = await fetch('/api/assignments', {method: 'POST', credentials: 'same-origin',
                     headers: {'Content-Type': 'application/json', 'X-Ilekun-CSRF': csrf},
-                    body: JSON.stringify({principal: 'orbit', server: 'nebartva', assigned})});
+                    body: JSON.stringify({principal: 'agent-b', server: 'nebartva', assigned})});
                 return [r.status, (await r.json()).error];
             }""", assigned)
         assert answer[0] == 400 and "can't be assigned or unassigned" in answer[1], answer
@@ -562,7 +562,7 @@ def test_nebartva_row_is_locked(page: Page, ctx):
         const csrf = document.querySelector('form[data-toggle] input[name="csrf"]').value;
         const f = document.createElement('form');
         f.method = 'post'; f.action = '/assignments';
-        for (const [k, v] of [['csrf', csrf], ['principal', 'orbit'], ['server', 'nebartva'], ['assign', '0']]) {
+        for (const [k, v] of [['csrf', csrf], ['principal', 'agent-b'], ['server', 'nebartva'], ['assign', '0']]) {
             const i = document.createElement('input'); i.type = 'hidden'; i.name = k; i.value = v; f.appendChild(i);
         }
         document.body.appendChild(f); f.submit();
@@ -576,9 +576,9 @@ def test_nebartva_row_is_locked(page: Page, ctx):
     # The identity filter hides locked cells with their columns.
     picker = page.locator("[data-picker]")
     picker.locator("summary").click()
-    picker.locator('input[value="orbit"]').check()
+    picker.locator('input[value="agent-b"]').check()
     expect(locked_cells(page, visible=True)).to_have_count(1)
-    expect(page.locator('table.matrix tbody tr[data-locked] td[data-principal="orbit"]')).to_be_visible()
+    expect(page.locator('table.matrix tbody tr[data-locked] td[data-principal="agent-b"]')).to_be_visible()
     page.keyboard.press("Escape")
     page.get_by_role("link", name="Clear filter").click()
     picker.locator("summary").click()
@@ -600,7 +600,7 @@ def test_nebartva_row_is_locked(page: Page, ctx):
 
 def test_assignment_toggles_persist(page: Page):
     page.goto(BASE + "/assignments")
-    for alias in ("fx", "web", "almanac", "access"):
+    for alias in ("fx", "web", "docs", "access"):
         cell = page.get_by_label(f"ilekun.claude-test × {alias}")
         expect(cell).to_have_attribute("aria-pressed", "false")
         cell.click()
@@ -610,19 +610,19 @@ def test_assignment_toggles_persist(page: Page):
     bg = cell.evaluate("e => getComputedStyle(e).backgroundColor")
     assert bg == "rgb(21, 128, 61)", bg
     page.reload()
-    for alias in ("fx", "web", "almanac", "access"):
+    for alias in ("fx", "web", "docs", "access"):
         expect(page.get_by_label(f"ilekun.claude-test × {alias}")).to_have_attribute("aria-pressed", "true")
-    for alias in ("almanac", "kanban", "fx"):
-        page.get_by_label(f"orbit × {alias}").click()
-        expect(page.get_by_label(f"orbit × {alias}")).to_have_attribute("aria-pressed", "true")
-    page.get_by_label("kappa × almanac").click()
-    page.get_by_label("orbit × remote").click()
-    expect(page.get_by_label("orbit × remote")).to_have_attribute("aria-pressed", "true")
-    page.get_by_label("orbit × remote").click()
-    expect(page.get_by_label("orbit × remote")).to_have_attribute("aria-pressed", "false")
+    for alias in ("docs", "kanban", "fx"):
+        page.get_by_label(f"agent-b × {alias}").click()
+        expect(page.get_by_label(f"agent-b × {alias}")).to_have_attribute("aria-pressed", "true")
+    page.get_by_label("kappa × docs").click()
+    page.get_by_label("agent-b × remote").click()
+    expect(page.get_by_label("agent-b × remote")).to_have_attribute("aria-pressed", "true")
+    page.get_by_label("agent-b × remote").click()
+    expect(page.get_by_label("agent-b × remote")).to_have_attribute("aria-pressed", "false")
     page.reload()
-    expect(page.get_by_label("orbit × remote")).to_have_attribute("aria-pressed", "false")
-    expect(page.get_by_label("orbit × kanban")).to_have_attribute("aria-pressed", "true")
+    expect(page.get_by_label("agent-b × remote")).to_have_attribute("aria-pressed", "false")
+    expect(page.get_by_label("agent-b × kanban")).to_have_attribute("aria-pressed", "true")
 
 
 def test_assignment_toggles_without_javascript(page: Page, ctx):
@@ -673,13 +673,13 @@ def test_profiles_add_and_remove(page: Page, ctx):
     expect(section.locator(".lead")).to_contain_text("inherits none of the principal's")
     expect(section.get_by_text("No profiles.")).to_be_visible()
     options = section.get_by_label("Principal").locator("option").all_inner_texts()
-    assert options == ["hazel", "kappa", "orbit", "ilekun.claude-test", "ilekun.cobalt-laptop"], options
+    assert options == ["agent-b", "hazel", "kappa", "ilekun.claude-test", "ilekun.team-laptop"], options
 
-    add_profile(page, "orbit", "nightly-jobs", "Nightly jobs")
+    add_profile(page, "agent-b", "nightly-jobs", "Nightly jobs")
     flash_ok(page, "Profile added.")
     url = BASE + "/mcp/p/nightly-jobs"
-    r = profile_row(page, "orbit@nightly-jobs")
-    expect(r).to_contain_text("orbit")
+    r = profile_row(page, "agent-b@nightly-jobs")
+    expect(r).to_contain_text("agent-b")
     expect(r).to_contain_text("nightly-jobs")
     expect(r).to_contain_text("Nightly jobs")
     expect(r.locator(".tag-profile")).to_have_text("profile")
@@ -687,17 +687,17 @@ def test_profiles_add_and_remove(page: Page, ctx):
     expect(r.locator("code")).to_have_text(url)
     r.get_by_role("button", name="Copy").click()
     assert page.evaluate("navigator.clipboard.readText()") == url
-    add_profile(page, "orbit", "pr-checks", "PR reviews")
+    add_profile(page, "agent-b", "pr-checks", "PR reviews")
     add_profile(page, "ilekun.claude-test", "ci", "CI runs")
     expect(profile_row(page, "ilekun.claude-test@ci").locator(".pk-token")).to_be_visible()
     # Adding an existing profile again updates its note.
-    add_profile(page, "orbit", "pr-checks", "PR review webhooks")
+    add_profile(page, "agent-b", "pr-checks", "PR review webhooks")
     flash_ok(page, "Profile note updated.")
-    expect(profile_row(page, "orbit@pr-checks")).to_contain_text("PR review webhooks")
+    expect(profile_row(page, "agent-b@pr-checks")).to_contain_text("PR review webhooks")
 
     # The browser checks the name's shape; the server checks it too.
     name = section.get_by_label("Profile name")
-    for bad in ("Binder", "-x", "a_b"):
+    for bad in ("Notes", "-x", "a_b"):
         name.fill(bad)
         assert not name.evaluate("e => e.checkValidity()"), bad
     page2, watch, _ = ctx
@@ -728,15 +728,15 @@ def matrix_columns(page: Page):
 
 def test_matrix_has_a_column_per_profile(page: Page):
     page.goto(BASE + "/assignments")
-    assert matrix_columns(page) == ["hazel", "kappa", "orbit", "orbit@nightly-jobs", "orbit@pr-checks",
-                                    "ilekun.claude-test", "ilekun.claude-test@ci", "ilekun.cobalt-laptop"], matrix_columns(page)
-    head = page.locator('table.matrix thead th[data-principal="orbit@nightly-jobs"]')
-    expect(head.locator(".col-id")).to_have_text("orbit@nightly-jobs")
-    expect(head.locator(".col-id")).to_have_attribute("href", "/principals#p-orbit~nightly-jobs")
-    expect(head.locator(".col-id")).to_have_attribute("title", re.compile(r"profile of orbit: Nightly jobs"))
+    assert matrix_columns(page) == ["agent-b", "agent-b@nightly-jobs", "agent-b@pr-checks", "hazel", "kappa",
+                                    "ilekun.claude-test", "ilekun.claude-test@ci", "ilekun.team-laptop"], matrix_columns(page)
+    head = page.locator('table.matrix thead th[data-principal="agent-b@nightly-jobs"]')
+    expect(head.locator(".col-id")).to_have_text("agent-b@nightly-jobs")
+    expect(head.locator(".col-id")).to_have_attribute("href", "/principals#p-agent-b~nightly-jobs")
+    expect(head.locator(".col-id")).to_have_attribute("title", re.compile(r"profile of agent-b: Nightly jobs"))
     # Each principal's columns are a group: a strong rule before the
     # principal's own column, a dashed one before each profile's.
-    main = page.locator('table.matrix thead th[data-principal="orbit"]')
+    main = page.locator('table.matrix thead th[data-principal="agent-b"]')
     expect(main).to_have_class(re.compile(r"group-start"))
     strong = main.evaluate("e => getComputedStyle(e).borderLeftStyle + ' ' + getComputedStyle(e).borderLeftWidth")
     dashed = head.evaluate("e => getComputedStyle(e).borderLeftStyle")
@@ -782,19 +782,19 @@ def test_matrix_identity_picker(page: Page):
     expect(picker.locator("li.is-profile")).to_have_count(3)
     shot(page, "assignments-picker-open")
     # Ticking filters live.
-    picker.locator('input[value="orbit"]').check()
-    expect(shown()).to_have_text(["orbit"])
-    expect(summary).to_have_text("orbit")
-    picker.locator('input[value="orbit@nightly-jobs"]').check()
-    expect(shown()).to_have_text(["orbit", "orbit@nightly-jobs"])
-    expect(summary).to_have_text("orbit, orbit@nightly-jobs")
+    picker.locator('input[value="agent-b"]').check()
+    expect(shown()).to_have_text(["agent-b"])
+    expect(summary).to_have_text("agent-b")
+    picker.locator('input[value="agent-b@nightly-jobs"]').check()
+    expect(shown()).to_have_text(["agent-b", "agent-b@nightly-jobs"])
+    expect(summary).to_have_text("agent-b, agent-b@nightly-jobs")
     picker.locator('input[value="kappa"]').check()
     expect(summary).to_have_text("3 selected")
     expect(page.locator("[data-filter-count]")).to_have_text(f"3 of {total} identities")
-    expect(page).to_have_url(re.compile(r"/assignments\?id=kappa&id=orbit&id=orbit%40nightly-jobs$"))
+    expect(page).to_have_url(re.compile(r"/assignments\?id=agent-b&id=agent-b%40nightly-jobs&id=kappa$"))
     # Cells follow their columns; the group rule moves to the first visible column.
     expect(page.locator('table.matrix tbody td[data-principal="hazel"]:visible')).to_have_count(0)
-    expect(page.locator('table.matrix thead th[data-principal="orbit"]')).to_have_class(re.compile(r"group-start"))
+    expect(page.locator('table.matrix thead th[data-principal="agent-b"]')).to_have_class(re.compile(r"group-start"))
     # Escape and an outside click close the picker.
     page.keyboard.press("Escape")
     expect(picker.locator(".picker-panel")).to_be_hidden()
@@ -808,10 +808,10 @@ def test_matrix_identity_picker(page: Page):
     expect(page.get_by_label("kappa × web")).to_have_attribute("aria-pressed", "false")
     # A profile can be selected on its own through the same picker.
     picker.locator("summary").click()
-    picker.locator('input[value="orbit"]').uncheck()
+    picker.locator('input[value="agent-b"]').uncheck()
     picker.locator('input[value="kappa"]').uncheck()
     page.keyboard.press("Escape")
-    expect(shown()).to_have_text(["orbit@nightly-jobs"])
+    expect(shown()).to_have_text(["agent-b@nightly-jobs"])
     expect(page.locator('.matrix-filter select')).to_have_count(0)
     expect(page.locator("[data-filter-empty]")).to_be_hidden()
     # Clear filter restores everything.
@@ -836,9 +836,9 @@ def test_matrix_identity_picker(page: Page):
 
 def test_matrix_header_links_to_the_identity(page: Page):
     page.goto(BASE + "/assignments")
-    page.locator('table.matrix thead th[data-principal="orbit@nightly-jobs"] a.col-id').click()
-    expect(page).to_have_url(re.compile(r"/principals#p-orbit~nightly-jobs$"))
-    target = page.locator('tr[id="p-orbit~nightly-jobs"]')
+    page.locator('table.matrix thead th[data-principal="agent-b@nightly-jobs"] a.col-id').click()
+    expect(page).to_have_url(re.compile(r"/principals#p-agent-b~nightly-jobs$"))
+    target = page.locator('tr[id="p-agent-b~nightly-jobs"]')
     expect(target).to_be_visible()
     # The linked row is highlighted (polls until :target styles apply).
     expect(target.locator("td").first).not_to_have_css("background-color", "rgba(0, 0, 0, 0)")
@@ -854,7 +854,7 @@ def test_matrix_header_links_to_the_identity(page: Page):
 def test_profile_toggles_persist(page: Page):
     page.goto(BASE + "/assignments")
     for alias in ("web", "fx"):
-        cell = page.get_by_label(f"orbit@nightly-jobs × {alias}")
+        cell = page.get_by_label(f"agent-b@nightly-jobs × {alias}")
         expect(cell).to_have_attribute("aria-pressed", "false")
         cell.click()
         expect(cell).to_have_attribute("aria-pressed", "true")
@@ -862,34 +862,34 @@ def test_profile_toggles_persist(page: Page):
     expect(page.get_by_label("ilekun.claude-test@ci × fx")).to_have_attribute("aria-pressed", "true")
     # The profile's assignments are its own: the principal's column is
     # unchanged, and the profile didn't inherit the principal's.
-    expect(page.get_by_label("orbit × web")).to_have_attribute("aria-pressed", "false")
-    expect(page.get_by_label("orbit × almanac")).to_have_attribute("aria-pressed", "true")
-    expect(page.get_by_label("orbit@nightly-jobs × almanac")).to_have_attribute("aria-pressed", "false")
+    expect(page.get_by_label("agent-b × web")).to_have_attribute("aria-pressed", "false")
+    expect(page.get_by_label("agent-b × docs")).to_have_attribute("aria-pressed", "true")
+    expect(page.get_by_label("agent-b@nightly-jobs × docs")).to_have_attribute("aria-pressed", "false")
     expect(page.get_by_label("ilekun.claude-test × web")).to_have_attribute("aria-pressed", "true")
     expect(page.get_by_label("ilekun.claude-test@ci × web")).to_have_attribute("aria-pressed", "false")
     page.reload()
-    for label in ("orbit@nightly-jobs × web", "orbit@nightly-jobs × fx", "ilekun.claude-test@ci × fx"):
+    for label in ("agent-b@nightly-jobs × web", "agent-b@nightly-jobs × fx", "ilekun.claude-test@ci × fx"):
         expect(page.get_by_label(label)).to_have_attribute("aria-pressed", "true")
-    page.get_by_label("orbit@nightly-jobs × fx").click()
-    expect(page.get_by_label("orbit@nightly-jobs × fx")).to_have_attribute("aria-pressed", "false")
+    page.get_by_label("agent-b@nightly-jobs × fx").click()
+    expect(page.get_by_label("agent-b@nightly-jobs × fx")).to_have_attribute("aria-pressed", "false")
     page.reload()
-    expect(page.get_by_label("orbit@nightly-jobs × fx")).to_have_attribute("aria-pressed", "false")
-    expect(page.get_by_label("orbit × fx")).to_have_attribute("aria-pressed", "true")
+    expect(page.get_by_label("agent-b@nightly-jobs × fx")).to_have_attribute("aria-pressed", "false")
+    expect(page.get_by_label("agent-b × fx")).to_have_attribute("aria-pressed", "true")
     shot(page, "assignments-profiles")
 
 
 def test_profile_assignment_without_javascript(page: Page, ctx):
     context, nojs, watch = other_context(ctx, java_script_enabled=False)
     nojs.goto(BASE + "/assignments")
-    expect(nojs.get_by_label("orbit@pr-checks × web")).to_have_attribute("aria-pressed", "false")
-    nojs.get_by_label("orbit@pr-checks × web").click()
+    expect(nojs.get_by_label("agent-b@pr-checks × web")).to_have_attribute("aria-pressed", "false")
+    nojs.get_by_label("agent-b@pr-checks × web").click()
     expect(nojs).to_have_url(re.compile(r"/assignments\?done=assigned$"))
-    expect(nojs.get_by_label("orbit@pr-checks × web")).to_have_attribute("aria-pressed", "true")
-    expect(nojs.get_by_label("orbit × web")).to_have_attribute("aria-pressed", "false")
-    nojs.get_by_label("orbit@pr-checks × web").click()
-    expect(nojs.get_by_label("orbit@pr-checks × web")).to_have_attribute("aria-pressed", "false")
-    nojs.get_by_label("orbit@pr-checks × web").click()
-    expect(nojs.get_by_label("orbit@pr-checks × web")).to_have_attribute("aria-pressed", "true")
+    expect(nojs.get_by_label("agent-b@pr-checks × web")).to_have_attribute("aria-pressed", "true")
+    expect(nojs.get_by_label("agent-b × web")).to_have_attribute("aria-pressed", "false")
+    nojs.get_by_label("agent-b@pr-checks × web").click()
+    expect(nojs.get_by_label("agent-b@pr-checks × web")).to_have_attribute("aria-pressed", "false")
+    nojs.get_by_label("agent-b@pr-checks × web").click()
+    expect(nojs.get_by_label("agent-b@pr-checks × web")).to_have_attribute("aria-pressed", "true")
     # Adding and removing a profile works without JavaScript too.
     nojs.goto(BASE + "/principals")
     add_profile(nojs, "hazel", "nojs-hook", "")
@@ -902,8 +902,8 @@ def test_profile_assignment_without_javascript(page: Page, ctx):
 
 
 def test_nebartva_server_tools_listed_by_the_gateway(page: Page):
-    page.goto(BASE + "/servers/almanac")
-    expect(page.locator("h1")).to_have_text("almanac")
+    page.goto(BASE + "/servers/docs")
+    expect(page.locator("h1")).to_have_text("docs")
     expect(page.locator(".chips .kind")).to_have_text("nebartva")
     expect(page.locator(".page-head")).to_contain_text("Nebartva-authorized")
     # No button that can only fail: the only action is the check.
@@ -918,19 +918,19 @@ def test_nebartva_server_tools_listed_by_the_gateway(page: Page):
     expect(page.locator("#tools .panel-head")).to_contain_text("by Ilekun as ilekun.gateway")
     open_tools(page)
     expect(page.locator("#tools .tool-name", has_text=re.compile(r"^echo$"))).to_be_visible()
-    shot(page, "server-almanac-gateway")
+    shot(page, "server-docs-gateway")
 
     # A principal's listing doesn't replace Ilekun's own.
     client = MCP(S["token"])
     listed = client.request("tools/list")["result"]["tools"]
     names = {t["name"] for t in listed}
-    assert {"almanac__echo", "fx__echo", "web__echo"} <= names, names
+    assert {"docs__echo", "fx__echo", "web__echo"} <= names, names
     S["mcp"] = client
     page.reload()
     expect(page.locator("#tools .panel-head")).to_contain_text("by Ilekun as ilekun.gateway")
     expect(page.locator("#tools .panel-head")).not_to_contain_text("claude-test")
     page.goto(BASE + "/servers")
-    expect(row(page, "almanac").locator('td[data-label="Tools"]')).to_have_text(re.compile(r"^\d+$"))
+    expect(row(page, "docs").locator('td[data-label="Tools"]')).to_have_text(re.compile(r"^\d+$"))
 
 
 def test_nebartva_server_that_needs_a_grant_to_list(page: Page):
@@ -962,7 +962,7 @@ def test_nebartva_server_that_needs_a_grant_to_list(page: Page):
 
 def test_activity_records_calls_and_filters(page: Page, ctx):
     client = S["mcp"]
-    for name in ("fx__echo", "web__echo", "almanac__echo", "fx__echo"):
+    for name in ("fx__echo", "web__echo", "docs__echo", "fx__echo"):
         res = client.call(name, {"text": "hello"})
         assert "result" in res and not res["result"].get("isError"), res
     res = client.call("web__nosuchtool")
@@ -1013,7 +1013,7 @@ def test_activity_records_calls_and_filters(page: Page, ctx):
     # Without JavaScript the Apply button submits the filters.
     context, nojs, watch = other_context(ctx, java_script_enabled=False)
     nojs.goto(BASE + "/activity")
-    nojs.get_by_label("Server").select_option("almanac")
+    nojs.get_by_label("Server").select_option("docs")
     nojs.get_by_role("button", name="Apply").click()
     expect(nojs.locator("table.activity tbody tr")).to_have_count(1)
     context.close()
@@ -1026,7 +1026,7 @@ def test_profile_url_serves_the_profile(page: Page):
     client = MCP(S["token"], profile="ci")
     tools = [t["name"] for t in client.request("tools/list")["result"]["tools"]]
     assert any(t.startswith("fx__") for t in tools), tools
-    assert not any(t.startswith(("web__", "almanac__")) for t in tools), tools
+    assert not any(t.startswith(("web__", "docs__")) for t in tools), tools
     res = client.call("fx__echo", {"text": "from-ci"})
     assert "result" in res and not res["result"].get("isError"), res
     res = client.call("web__echo", {"text": "x"})
@@ -1164,49 +1164,88 @@ def test_disable_and_enable_from_list_and_detail(page: Page):
     wait_health(page, {"web": "healthy", "ghost": "down"})
 
 
-def test_granted_server_tool_grants(page: Page):
-    """A granted server's unassigned tool needs a read grant exactly when
-    its readOnlyHint says read-only; the operator can add a grant of the
-    server's own and assign tools to it."""
+def test_granted_server_tool_grants(page: Page, ctx):
+    """A granted server's tool grants page is the Assignments matrix with
+    tools for rows and grants for columns: a tool has at most one grant,
+    set in place, and the first row sets what a tool without one needs."""
+    _, watch, _ = ctx
     add_server(page, "graded", "Graded", kind="granted", url=WEB_URL)
-    expect(page.locator("#overrides")).to_have_count(0)
     page.get_by_role("button", name="Check now").click()
+    expect(page).to_have_url(re.compile(r"done=checked"))
     flash_ok(page, "Checked.")
     open_tools(page)
     expect(page.locator("#grant-rule")).to_contain_text("readOnlyHint")
     expect(page.locator("#tools thead th")).to_have_text(["Tool", "Description", "Grant needed"])
     rows = page.locator("#tools tbody tr")
-    expect(rows).not_to_have_count(0)
     for i in range(rows.count()):
         r = rows.nth(i)
         want = "read" if r.locator(".ro").count() else "write"
-        expect(r.locator('td[data-label="Grant needed"] select option:checked')).to_have_text("unassigned: " + want)
-    shot(page, "server-granted-tools")
+        expect(r.locator('td[data-label="Grant needed"] code')).to_have_text(want)
+    page.get_by_role("link", name="Manage tool grants").click()
+    expect(page).to_have_url(re.compile(r"/servers/graded/grants$"))
+    expect(page.locator("body")).to_have_class("assignments-page")
 
-    grants = page.locator("#grants")
-    grants.get_by_label("Grant name").fill("danger")
-    grants.get_by_label("What the grant allows").fill("Echoes anything back.")
-    grants.get_by_role("button", name="Add grant").click()
+    m = page.locator("table.matrix")
+    expect(m.locator("thead th .col-id")).to_have_text(["read", "write", "closed"])
+
+    def tool_row(name):
+        return m.locator(f'tbody tr[data-tool="{name}"]')
+
+    def cell(tool, grant):
+        return page.get_by_role("button", name=f"{tool} × {grant}", exact=True)
+    # No tool has a grant of its own yet: each needs read or write by hint.
+    expect(tool_row("readonly").locator("button.toggle.on")).to_have_count(0)
+    expect(tool_row("readonly").locator("[data-needs-note]")).to_have_text("default: needs read")
+    expect(tool_row("echo").locator("[data-needs-note]")).to_have_text("default: needs write")
+    shot(page, "server-granted-grants-matrix")
+
+    # A grant of the server's own becomes a column; one tool moves to it in
+    # place, and ticking it again goes back to the default.
+    page.get_by_label("New grant").fill("danger")
+    page.get_by_label("What it allows").fill("Echoes anything back.")
+    page.get_by_role("button", name="Add grant").click()
+    expect(page).to_have_url(re.compile(r"done=saved"))
     flash_ok(page, "Saved.")
-    expect(page.locator("#grant-danger")).to_contain_text("Echoes anything back.")
-    open_tools(page)
-    readonly = page.locator("#tools tbody tr").filter(has=page.locator(".tool-name", has_text=re.compile(r"^readonly$")))
-    readonly.locator("select").select_option("danger")
-    page.get_by_role("button", name="Save tool grants").click()
+    expect(m.locator('thead th[data-grant="danger"]')).to_have_attribute("title", "Echoes anything back.")
+    cell("echo", "danger").click()
+    expect(cell("echo", "danger")).to_have_attribute("aria-pressed", "true")
+    expect(tool_row("echo").locator("[data-needs-note]")).to_have_text("needs danger")
+    expect(m.locator('[data-count="danger"]')).to_have_text("1 tool")
+    cell("echo", "write").click()
+    expect(cell("echo", "write")).to_have_attribute("aria-pressed", "true")
+    expect(cell("echo", "danger")).to_have_attribute("aria-pressed", "false")
+    cell("echo", "danger").click()
+    page.reload()
+    expect(cell("echo", "danger")).to_have_attribute("aria-pressed", "true")
+
+    # Close every tool without a grant of its own, then open one.
+    page.get_by_role("button", name="Default × closed", exact=True).click()
+    expect(page.get_by_role("button", name="Default × closed", exact=True)).to_have_attribute("aria-pressed", "true")
     flash_ok(page, "Saved.")
-    expect(page.locator("#grant-danger")).to_contain_text("1 tool")
-    shot(page, "server-granted-grants")
+    expect(tool_row("log").locator("[data-needs-note]")).to_have_text("default: needs closed")
+    page.get_by_label("Tools").fill("readonly")
+    expect(m.locator("tbody tr[data-tool]:visible")).to_have_count(1)
+    page.get_by_label("Tools").fill("")
+    cell("log", "read").click()
+    expect(tool_row("log").locator("[data-needs-note]")).to_have_text("needs read")
+    shot(page, "server-granted-grants-closed")
+    try:
+        page.set_viewport_size({"width": 390, "height": 800})
+        shot(page, "server-granted-grants-phone")
+    finally:
+        page.set_viewport_size({"width": 1280, "height": 900})
+
+    # Removing a grant sends its tools back to the default, here closed.
     page.get_by_role("button", name="Remove danger").click()
+    expect(m.locator('thead th[data-grant="danger"]')).to_have_count(0)
     flash_ok(page, "Saved.")
-    expect(page.locator("#grant-danger")).to_have_count(0)
-    # The old endpoint is gone, even for a request that passes the CSRF
-    # and origin checks.
-    csrf = page.locator('input[name="csrf"]').first.get_attribute("value")
-    response = page.request.post(BASE + "/servers/graded/tool-access", headers={"Origin": BASE},
-                                 form={"csrf": csrf, "tool": "readonly", "access": "write"})
-    assert response.status in (404, 405), response.status
+    expect(tool_row("echo").locator("[data-needs-note]")).to_have_text("default: needs closed")
+    # Unticking the default goes back to read or write by hint.
+    page.get_by_role("button", name="Default × closed", exact=True).click()
+    expect(page.get_by_role("button", name="Default × closed", exact=True)).to_have_attribute("aria-pressed", "false")
+    expect(tool_row("echo").locator("[data-needs-note]")).to_have_text("default: needs write")
     page.goto(BASE + "/servers/graded")
-    page.get_by_role("button", name="Remove").click()
+    page.locator(".page-head").get_by_role("button", name="Remove").click()
     expect(page).to_have_url(re.compile(r"/servers\?done=deleted$"))
 
 
@@ -1230,7 +1269,7 @@ def test_server_errors_are_shown_on_the_form(page: Page, ctx):
     page.get_by_label("Alias").fill("nosvc")
     page.get_by_label("Public catalog description").fill("Browser test MCP fixture.")
     page.locator("label.choice", has_text="Nebartva-authorized").click()
-    page.get_by_label("URL", exact=True).fill(ALMANAC_URL)
+    page.get_by_label("URL", exact=True).fill(DOCS_URL)
     page.get_by_role("button", name="Add server").click()
     expect(page.locator(".flash.err")).to_contain_text("Nebartva service ID")
     # The choice survives the round trip.
@@ -1242,7 +1281,7 @@ def test_server_errors_are_shown_on_the_form(page: Page, ctx):
 
 def test_rotate_revoke_disable_enable_principal(page: Page):
     page.goto(BASE + "/principals")
-    prow = lambda: page.locator("tr", has_text="ilekun.cobalt-laptop")
+    prow = lambda: page.locator("tr", has_text="ilekun.team-laptop")
     prow().get_by_role("button", name="Rotate").click()
     expect(page.locator("h1")).to_have_text("New token")
     expect(page.locator("#token")).to_have_text(re.compile(r"^ilk_"))
@@ -1279,7 +1318,7 @@ def too_wide(page: Page):
         .map(e => e.tagName + '.' + e.className + ' ' + Math.round(e.getBoundingClientRect().right)).slice(0, 6)""")
 
 
-SCREENS = PAGES + ["/servers/fx", "/servers/almanac", "/servers/locker", "/servers/remote", "/servers/kanban", "/servers/_new"]
+SCREENS = PAGES + ["/servers/fx", "/servers/docs", "/servers/locker", "/servers/remote", "/servers/kanban", "/servers/_new"]
 
 
 def screen_name(path):
@@ -1310,11 +1349,11 @@ def test_phone_width_has_no_horizontal_scroll(ctx):
     # The profile columns, swiped into view, keep their principal's group
     # and toggle by touch.
     phone.goto(BASE + "/assignments")
-    head = phone.locator('table.matrix thead th[data-principal="orbit@nightly-jobs"]')
+    head = phone.locator('table.matrix thead th[data-principal="agent-b@nightly-jobs"]')
     # Swipe so the principal's group starts right after the sticky column.
     phone.evaluate("""() => {
         const wrap = document.querySelector('.table-wrap');
-        const main = document.querySelector('table.matrix thead th[data-principal="orbit"]');
+        const main = document.querySelector('table.matrix thead th[data-principal="agent-b"]');
         const sticky = document.querySelector('table.matrix thead th:first-child');
         wrap.scrollLeft = main.offsetLeft - sticky.offsetWidth;
     }""")
@@ -1322,7 +1361,7 @@ def test_phone_width_has_no_horizontal_scroll(ctx):
     covered = head.evaluate("""h => h.getBoundingClientRect().left <
         document.querySelector('table.matrix thead th:first-child').getBoundingClientRect().right""")
     assert not covered, "the profile column is under the sticky server column"
-    cell = phone.get_by_label("orbit@nightly-jobs × ghost")
+    cell = phone.get_by_label("agent-b@nightly-jobs × ghost")
     expect(cell).to_have_attribute("aria-pressed", "false")
     cell.tap()
     expect(cell).to_have_attribute("aria-pressed", "true")
@@ -1330,7 +1369,7 @@ def test_phone_width_has_no_horizontal_scroll(ctx):
     expect(cell).to_have_attribute("aria-pressed", "false")
     tint = cell.evaluate("e => getComputedStyle(e).webkitTapHighlightColor")
     assert tint == "rgba(0, 0, 0, 0)", tint
-    phone.get_by_label("orbit@nightly-jobs × ghost").blur()
+    phone.get_by_label("agent-b@nightly-jobs × ghost").blur()
     phone.screenshot(path=f"{SHOTS}/phone-assignments-profiles.png")
     phone.goto(BASE + "/activity")
     phone.locator("table.activity tbody tr", has=phone.locator(".profile-of")).first.scroll_into_view_if_needed()

@@ -747,6 +747,44 @@
         }
       }
     },
+    "/servers/{alias}/grants": {
+      "get": {
+        "operationId": "showGrants",
+        "summary": "A granted server's tool grants page",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page.",
+            "content": {
+              "text/html": {}
+            }
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Operator is not in an allowed group."
+          },
+          "303": {
+            "description": "Not a granted server; redirects to its page."
+          }
+        },
+        "parameters": [
+          {
+            "name": "alias",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/servers/{alias}/grants/add": {
       "post": {
         "operationId": "addGrant",
@@ -1469,6 +1507,66 @@
             }
           }
         }
+      }
+    },
+    "/api/servers/{alias}/tool-grants": {
+      "post": {
+        "operationId": "apiToolGrant",
+        "summary": "Set one tool's grant on a granted server (JSON)",
+        "description": "Mutating requests need the CSRF token in the X-CSRF-Token header.",
+        "security": [
+          {
+            "operatorSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Grant applied; answers the tool's assignment and the grant it needs.",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "description": "Invalid JSON body, unknown grant, or not a granted server.",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "401": {
+            "description": "No verified gateway identity."
+          },
+          "403": {
+            "description": "Not allowed, or CSRF or origin check failed."
+          },
+          "404": {
+            "description": "Unknown server.",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "415": {
+            "description": "Expected application/json.",
+            "content": {
+              "application/json": {}
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "alias",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/activity": {

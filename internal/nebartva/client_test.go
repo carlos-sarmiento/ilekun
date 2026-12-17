@@ -50,15 +50,15 @@ func TestNewDefaultsAndValidation(t *testing.T) {
 func TestIsTokenPrincipalID(t *testing.T) {
 	client := newTestClient(t, "")
 	for id, want := range map[string]bool{
-		"ilekun.clover-laptop":              true,
+		"ilekun.dev-laptop":                 true,
 		"ilekun.a":                          true,
 		"ilekun.":                           false,
 		"ilekun.Claude":                     false,
 		"ilekun.a_b":                        false,
-		"orbit":                             false,
+		"agent-b":                           false,
 		"other.claude":                      false,
 		"ilekun." + strings.Repeat("a", 65): false,
-		"ilekun.clover-laptop.x":            false,
+		"ilekun.dev-laptop.x":               false,
 		"ilekunx.claude":                    false,
 		"ilekun." + strings.Repeat("a", 64): true,
 	} {

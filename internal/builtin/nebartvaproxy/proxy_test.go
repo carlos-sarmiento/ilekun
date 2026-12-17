@@ -16,8 +16,8 @@ import (
 )
 
 var (
-	tokenPrincipal   = core.Principal{Kind: core.PrincipalToken, ID: "ilekun.clover-laptop", RuntimeID: "ilekun", TokenID: "tok-01"}
-	agentPrincipal   = core.Principal{Kind: core.PrincipalAgent, ID: "orbit", RuntimeID: "agent-host"}
+	tokenPrincipal   = core.Principal{Kind: core.PrincipalToken, ID: "ilekun.dev-laptop", RuntimeID: "ilekun", TokenID: "tok-01"}
+	agentPrincipal   = core.Principal{Kind: core.PrincipalAgent, ID: "agent-b", RuntimeID: "agent-runtime"}
 	gatewayPrincipal = core.Principal{Kind: core.PrincipalGateway, ID: "ilekun.gateway", RuntimeID: "ilekun", TokenID: "gateway"}
 	agentInbound     = core.Inbound{Principal: agentPrincipal, Attestation: "inbound-attestation"}
 )
@@ -213,7 +213,7 @@ func TestCallForwardsWithSignedHeaders(t *testing.T) {
 		t.Fatalf("params=%+v", params)
 	}
 	header := authority.headers[0]
-	if header.Get("Agent-Session") != "session-for-ilekun.clover-laptop" || header.Get("Agent-Approval-Assertion") != "proof-for-ilekun.clover-laptop" || header.Get("Content-Type") != "application/json" {
+	if header.Get("Agent-Session") != "session-for-ilekun.dev-laptop" || header.Get("Agent-Approval-Assertion") != "proof-for-ilekun.dev-laptop" || header.Get("Content-Type") != "application/json" {
 		t.Fatalf("headers=%v", header)
 	}
 
@@ -241,7 +241,7 @@ func TestCallForwardsWithSignedHeaders(t *testing.T) {
 
 func TestAgentCallIsRelayed(t *testing.T) {
 	authority, b, proxy := newAuthorityProxy(t)
-	arguments := json.RawMessage(`{"purpose":"read mail","service":"gostore","type":"gostore.read","payload":{},"scope":"session"}`)
+	arguments := json.RawMessage(`{"purpose":"read mail","service":"inventory","type":"inventory.read","payload":{},"scope":"session"}`)
 	result, err := b.Call(context.Background(), agentInbound, "request_grant", arguments)
 	if err != nil || string(result) != `{"content":[{"type":"text","text":"{\"state\":\"pending\"}"}],"isError":false}` {
 		t.Fatalf("result=%s err=%v", result, err)
@@ -256,7 +256,7 @@ func TestAgentCallIsRelayed(t *testing.T) {
 		t.Fatalf("relayed=%+v body=%s", relayed, authority.bodies[0])
 	}
 	header := authority.headers[0]
-	if header.Get("Nebartva-Request") != "relayed-for-orbit" || header.Get("Agent-Session") != "" || header.Get("Agent-Approval-Assertion") != "" || header.Get("Content-Type") != "application/json" {
+	if header.Get("Nebartva-Request") != "relayed-for-agent-b" || header.Get("Agent-Session") != "" || header.Get("Agent-Approval-Assertion") != "" || header.Get("Content-Type") != "application/json" {
 		t.Fatalf("headers=%v", header)
 	}
 	var params struct {

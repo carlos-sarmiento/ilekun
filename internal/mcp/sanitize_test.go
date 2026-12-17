@@ -3,6 +3,7 @@ package mcp
 import (
 	"encoding/json"
 	"log/slog"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -130,14 +131,8 @@ func TestSanitizeToolsExcludesInvalidTools(t *testing.T) {
 		{"required as an object", `{"name":"a","inputSchema":{"type":"object","required":{"a":true}}}`, "inputSchema.required is not an array of strings"},
 		{"properties as a string", `{"name":"a","inputSchema":{"type":"object","properties":"q"}}`, "inputSchema.properties is not a JSON object"},
 		{"properties as an array", `{"name":"a","inputSchema":{"type":"object","properties":[]}}`, "inputSchema.properties is not a JSON object"},
-		{"outputSchema as a string", `{"name":"a","inputSchema":{"type":"object"},"outputSchema":"x"}`, "outputSchema is not a JSON object"},
-		{"outputSchema with no type", `{"name":"a","inputSchema":{"type":"object"},"outputSchema":{}}`, `outputSchema.type must be "object"`},
-		{"outputSchema of another type", `{"name":"a","inputSchema":{"type":"object"},"outputSchema":{"type":"array"}}`, `outputSchema.type must be "object"`},
-		{"outputSchema required", `{"name":"a","inputSchema":{"type":"object"},"outputSchema":{"type":"object","required":5}}`, "outputSchema.required is not an array of strings"},
-		{"outputSchema properties", `{"name":"a","inputSchema":{"type":"object"},"outputSchema":{"type":"object","properties":7}}`, "outputSchema.properties is not a JSON object"},
 		{"required holding a null", `{"name":"a","inputSchema":{"type":"object","required":["q",null]}}`, "inputSchema.required is not an array of strings"},
 		{"required that is only a null", `{"name":"a","inputSchema":{"type":"object","required":[null]}}`, "inputSchema.required is not an array of strings"},
-		{"outputSchema required holding a null", `{"name":"a","inputSchema":{"type":"object"},"outputSchema":{"type":"object","required":[null]}}`, "outputSchema.required is not an array of strings"},
 		{"title as a number", `{"name":"a","title":5,"inputSchema":{"type":"object"}}`, "title is not a string"},
 		{"description as an object", `{"name":"a","description":{"x":1},"inputSchema":{"type":"object"}}`, "description is not a string"},
 		{"annotations as a string", `{"name":"a","annotations":"ro","inputSchema":{"type":"object"}}`, "annotations is not a JSON object"},
@@ -316,4 +311,60 @@ func TestInvalidUpstreamToolsAreExcludedFromTheAggregatedList(t *testing.T) {
 	if n := len(logs.matching(t, "excluded invalid tools from the listing")); n != 1 {
 		t.Fatalf("%d warnings after a forced relist, want 1", n)
 	}
+}
+
+// An output schema a strict client would reject is dropped and the tool
+// served: the schema is optional, and the tool's result still arrives as
+// content. GitHub's server sends types such as ["null","array"].
+func TestSanitizeToolsDropsUnusableOutputSchema(t *testing.T) {
+	for _, schema := range []string{
+		`"x"`, `{}`, `{"type":"array","items":{"type":"object"}}`, `{"type":["null","array"]}`,
+		`{"type":"object","required":5}`, `{"type":"object","properties":7}`, `{"type":"object","required":[null]}`,
+	} {
+		kept, excluded := sanitizeTools([]json.RawMessage{toolJSON(
+			`{"name":"a","description":"D","inputSchema":{"type":"object","properties":{"q":{"type":"string"}}},"outputSchema":` + schema + `}`)})
+		if len(excluded) != 0 || len(kept) != 1 {
+			t.Errorf("%s: kept %d, excluded %v; want the tool served", schema, len(kept), excluded)
+			continue
+		}
+		tool := wire.MustObject(kept[0])
+		if tool.Has("outputSchema") {
+			t.Errorf("%s: outputSchema survived: %s", schema, kept[0])
+		}
+		if tool.String("description") != "D" || !tool.Obj("inputSchema").Obj("properties").Has("q") {
+			t.Errorf("%s: the rest of the tool changed: %s", schema, kept[0])
+		}
+	}
+	// An inputSchema of another type still excludes the tool.
+	if _, excluded := sanitizeTools([]json.RawMessage{toolJSON(`{"name":"a","inputSchema":{"type":"array"}}`)}); len(excluded) != 1 {
+		t.Errorf("an array inputSchema was served")
+	}
+}
+
+// A structuredContent that isn't an object is dropped from a tool result;
+// with no content to carry it, its JSON becomes a text block.
+func TestRewriteToolResultDropsNonObjectStructuredContent(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{`{"content":[{"type":"text","text":"two"}],"structuredContent":[1,2]}`, `{"content":[{"type":"text","text":"two"}]}`},
+		{`{"structuredContent":[1,2]}`, `{"content":[{"type":"text","text":"[1,2]"}]}`},
+		{`{"content":[],"structuredContent":null}`, `{"content":[]}`},
+		{`{"content":[],"structuredContent":{"a":1}}`, `{"content":[],"structuredContent":{"a":1}}`},
+	} {
+		got := rewriteToolResult("gh", json.RawMessage(c.in))
+		if !jsonEqual(t, got, c.want) {
+			t.Errorf("%s: got %s, want %s", c.in, got, c.want)
+		}
+	}
+}
+
+func jsonEqual(t *testing.T, a json.RawMessage, b string) bool {
+	t.Helper()
+	var x, y any
+	if err := json.Unmarshal(a, &x); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(b), &y); err != nil {
+		t.Fatal(err)
+	}
+	return reflect.DeepEqual(x, y)
 }

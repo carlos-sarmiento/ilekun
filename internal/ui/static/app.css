@@ -372,18 +372,7 @@ table.tools th.access { width: 130px; }
 .tool-desc { color: var(--muted); font-size: 13px; max-width: 80ch; }
 .tool-desc strong { color: var(--text); font-weight: 600; }
 .ro { color: var(--green); font-size: 12px; font-weight: 600; white-space: nowrap; }
-.access-read { color: var(--green); border-color: var(--green); background: var(--panel); }
-.access-write { color: var(--amber); border-color: var(--amber); background: var(--panel); }
-.access-named { color: var(--red, var(--amber)); border-color: currentColor; background: var(--panel); }
 table.tools th.access { width: 170px; }
-table.tools select { max-width: 100%; }
-.grants { margin-bottom: 14px; }
-.add-grant { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.add-grant input[name="description"] { flex: 1 1 22em; }
-.unassigned { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 12px; }
-table.tools th.pick, table.tools td.pick { width: 1%; }
-.tool-grants-foot { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
-.tool-grants-foot .bulk { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 
 /* ---------- credentials ---------- */
 
@@ -685,3 +674,14 @@ details.picker[open] > summary.picker-button { border-color: var(--accent); }
 /* A principal row linked from an assignments column header. */
 tr:target > td, tr:target > th { background: var(--hover); }
 tr:target > td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+
+/* ---------- tool grants ---------- */
+
+/* The Assignments matrix with grants for columns; only the first row, the
+   default, is set apart. */
+.matrix-filter .grant-desc-field { flex: 1 1 18em; max-width: 32em; }
+.matrix-filter .grant-desc-field input { width: 100%; }
+.matrix-filter .tool-filter { margin-left: auto; }
+table.matrix tr.default-row th[scope="row"], table.matrix tr.default-row td.cell { background: var(--sunken); border-bottom: 2px solid var(--line-strong); }
+table.matrix thead th.col .col-note { overflow-wrap: anywhere; }
+table.matrix thead th[data-grant="closed"] .col-id { color: var(--gray); }

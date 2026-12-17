@@ -123,7 +123,7 @@ func TestHealthReportsEveryServer(t *testing.T) {
 	e.httpFixture("web", "legacy", core.KindOpen)
 	e.stdioFixture("local", "modern")
 	nb, nbHits := statusServer(t, http.StatusUnauthorized)
-	e.cat.SetServer(nebartvaServer("almanac", nb.URL))
+	e.cat.SetServer(nebartvaServer("docs", nb.URL))
 	broken, _ := statusServer(t, http.StatusServiceUnavailable)
 	e.cat.SetServer(nebartvaServer("broken", broken.URL))
 	e.cat.SetServer(nebartvaServer("gone", closedURL(t)))
@@ -149,7 +149,7 @@ func TestHealthReportsEveryServer(t *testing.T) {
 	}
 
 	want := map[string]core.HealthState{
-		"web": core.HealthHealthy, "local": core.HealthHealthy, "almanac": core.HealthReachable,
+		"web": core.HealthHealthy, "local": core.HealthHealthy, "docs": core.HealthReachable,
 		"broken": core.HealthDown, "gone": core.HealthDown, "ghost": core.HealthDown, "off": core.HealthDisabled,
 	}
 	for alias, state := range want {
@@ -173,11 +173,11 @@ func TestHealthReportsEveryServer(t *testing.T) {
 			t.Errorf("%s: %+v", alias, h)
 		}
 	}
-	if h := healthFor(t, eng, "almanac"); h.ToolsKnown || !strings.Contains(h.Detail, "401") {
-		t.Errorf("almanac: %+v", h)
+	if h := healthFor(t, eng, "docs"); h.ToolsKnown || !strings.Contains(h.Detail, "401") {
+		t.Errorf("docs: %+v", h)
 	}
 	if *nbHits != 1 {
-		t.Errorf("almanac got %d requests, want 1", *nbHits)
+		t.Errorf("docs got %d requests, want 1", *nbHits)
 	}
 	if h := healthFor(t, eng, "broken"); !strings.Contains(h.LastError, "503") {
 		t.Errorf("broken: %+v", h)
@@ -250,10 +250,10 @@ func TestBackgroundChecks(t *testing.T) {
 	e.restart()
 	f := e.httpFixture("web", "modern", core.KindOpen)
 	nb, nbHits := statusServer(t, http.StatusUnauthorized)
-	e.cat.SetServer(nebartvaServer("almanac", nb.URL))
+	e.cat.SetServer(nebartvaServer("docs", nb.URL))
 	eng := e.engine()
 	waitFor(t, "first checks", func() bool {
-		return stateOf(eng, "web") == core.HealthHealthy && stateOf(eng, "almanac") == core.HealthReachable
+		return stateOf(eng, "web") == core.HealthHealthy && stateOf(eng, "docs") == core.HealthReachable
 	})
 	before := len(f.Requests())
 	// Not due again for an hour: further ticks add no traffic.
@@ -262,7 +262,7 @@ func TestBackgroundChecks(t *testing.T) {
 		t.Errorf("web got %d more requests while not due", n-before)
 	}
 	if *nbHits != 1 {
-		t.Errorf("almanac got %d requests, want 1", *nbHits)
+		t.Errorf("docs got %d requests, want 1", *nbHits)
 	}
 	// A due check of a connected server sends nothing either.
 	eng.mu.Lock()

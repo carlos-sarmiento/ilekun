@@ -17,8 +17,8 @@ import (
 // An authority behind a private CA is reachable only when ca_file names that
 // CA: the resource client trusts pinned public roots, never SSL_CERT_FILE.
 func TestCAFileTrustsPrivateAuthority(t *testing.T) {
-	fake := newFakeNebartva(t, func(call fakeCall) (int, string, any) { return authenticated("orbit") })
-	attestation := agentAttestation(t, "orbit", "agent-host", "ilekun", inboundBinding(), testNow.Unix())
+	fake := newFakeNebartva(t, func(call fakeCall) (int, string, any) { return authenticated("agent-b") })
+	attestation := agentAttestation(t, "agent-b", "agent-runtime", "ilekun", inboundBinding(), testNow.Unix())
 	request := func() *http.Request { return inboundRequest(map[string][]string{"Nebartva-Request": {attestation}}) }
 
 	build := func(caFile string) *Authenticator {
@@ -41,7 +41,7 @@ func TestCAFileTrustsPrivateAuthority(t *testing.T) {
 		t.Fatal(err)
 	}
 	in, _, err := build(caFile).Authenticate(context.Background(), request(), inboundBody, nil)
-	if err != nil || in.Principal.ID != "orbit" {
+	if err != nil || in.Principal.ID != "agent-b" {
 		t.Fatalf("with ca_file: in=%+v err=%v", in, err)
 	}
 }
@@ -50,7 +50,7 @@ func TestCAFileTrustsPrivateAuthority(t *testing.T) {
 // AuthorityHTTPClient, which must trust exactly what the resource client
 // trusts: the private CA only through ca_file, never the platform store.
 func TestAuthorityHTTPClientTrustsCAFile(t *testing.T) {
-	fake := newFakeNebartva(t, func(call fakeCall) (int, string, any) { return authenticated("orbit") })
+	fake := newFakeNebartva(t, func(call fakeCall) (int, string, any) { return authenticated("agent-b") })
 	reach := func(caFile string) error {
 		t.Helper()
 		client, err := New(Config{URL: fake.server.URL, ServiceToken: testServiceToken, ValidationToken: testCallbackToken, CAFile: caFile}, testKey("ilekun"))

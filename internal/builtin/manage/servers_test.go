@@ -613,7 +613,7 @@ func TestCheckServer(t *testing.T) {
 func TestDisableAndRemove(t *testing.T) {
 	s, st := setup(t)
 	addStdio(t, st)
-	if _, err := st.Assign(ctx, "orbit", "web"); err != nil {
+	if _, err := st.Assign(ctx, "agent-b", "web"); err != nil {
 		t.Fatal(err)
 	}
 	seen := watch(t, st)
@@ -632,11 +632,11 @@ func TestDisableAndRemove(t *testing.T) {
 	if _, ok, _ := st.Server(ctx, "web"); ok {
 		t.Fatal("web still installed")
 	}
-	if ok, _ := st.IsAssigned(ctx, "orbit", "web"); ok {
+	if ok, _ := st.IsAssigned(ctx, "agent-b", "web"); ok {
 		t.Fatal("assignment kept")
 	}
 	list := seen.take()
-	if !hasChange(list, core.ChangeServer, "web", "") || !hasChange(list, core.ChangeAssignment, "web", "orbit") {
+	if !hasChange(list, core.ChangeServer, "web", "") || !hasChange(list, core.ChangeAssignment, "web", "agent-b") {
 		t.Fatalf("remove changes %+v", list)
 	}
 	// The stdio server can be removed over MCP too.

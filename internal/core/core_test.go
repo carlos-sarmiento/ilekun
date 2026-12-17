@@ -70,7 +70,7 @@ func TestCatalogKeys(t *testing.T) {
 	if k := (Principal{ID: "auden", Profile: "pr-checks"}).CatalogKey(); k != "auden@pr-checks" {
 		t.Errorf("profile catalog key %q", k)
 	}
-	for key, want := range map[string][2]string{"orbit": {"orbit", ""}, "orbit@hooks": {"orbit", "hooks"}, "ilekun.cobalt@ci": {"ilekun.cobalt", "ci"}} {
+	for key, want := range map[string][2]string{"agent-b": {"agent-b", ""}, "agent-b@hooks": {"agent-b", "hooks"}, "ilekun.workstation@ci": {"ilekun.workstation", "ci"}} {
 		if id, profile := SplitCatalogKey(key); id != want[0] || profile != want[1] {
 			t.Errorf("SplitCatalogKey(%q) = %q, %q", key, id, profile)
 		}

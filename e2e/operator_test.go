@@ -239,11 +239,11 @@ func (n nebartvaOperator) decide(requestID string, approve bool) map[string]any 
 }
 
 // authorityRequestGrant calls request_grant on Nebartva's authority MCP as
-// fossil, with an operator-channel approval proof.
+// agent-a, with an operator-channel approval proof.
 func (e *Env) authorityRequestGrant(t *testing.T, service, capType string, payload any) (int, []byte) {
 	t.Helper()
 	now := time.Now().Unix()
-	proof, err := mint.ApprovalSession(e.agentKey, mint.ApprovalSessionClaims{AgentID: agentID, SessionID: "fossil-session", RuntimeID: agentRuntime,
+	proof, err := mint.ApprovalSession(e.agentKey, mint.ApprovalSessionClaims{AgentID: agentID, SessionID: "agent-a-session", RuntimeID: agentRuntime,
 		IssuedAt: now, ExpiresAt: now + 300, ApprovalChannel: &mint.OperatorChannel})
 	if err != nil {
 		t.Fatal(err)
@@ -257,7 +257,7 @@ func (e *Env) authorityRequestGrant(t *testing.T, service, capType string, paylo
 	return status, raw
 }
 
-// agentRequestGrant asks for a grant as fossil and returns the pending
+// agentRequestGrant asks for a grant as agent-a and returns the pending
 // request's ID.
 func (e *Env) agentRequestGrant(t *testing.T, service, capType string, payload any) string {
 	t.Helper()

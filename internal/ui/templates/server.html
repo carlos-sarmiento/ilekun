@@ -114,43 +114,8 @@
 
 {{if eq .Kind "granted"}}
 <section class="panel" id="grants" aria-labelledby="grants-h">
-  <div class="panel-head"><h2 id="grants-h">Grants</h2></div>
-  <p class="lead">A call needs the <code>ilekun.server</code> grant its tool needs, and no grant covers another's tools. Add a grant of your own for tools that need their own approval, and assign tools to grants in the Tools panel.</p>
-  <form method="post" action="/servers/{{$p.Server.Alias}}/grants/unassigned" class="inline unassigned" id="unassigned">
-    <input type="hidden" name="csrf" value="{{$.CSRF}}">
-    <label for="unassigned-select">Tools without an assignment need</label>
-    <select id="unassigned-select" name="unassigned" class="mono">
-      <option value="hint"{{if eq $p.UnassignedValue "hint"}} selected{{end}}>read or write by their hint</option>
-      <option value="closed"{{if eq $p.UnassignedValue "closed"}} selected{{end}}>nothing: closed to everyone</option>
-      {{range $p.GrantRows}}{{if not .Closed}}<option value="{{.Name}}"{{if eq .Name $p.UnassignedValue}} selected{{end}}>the {{.Name}} grant</option>{{end}}{{end}}
-    </select>
-    <button type="submit" class="small">Save</button>
-  </form>
-  <ul class="creds grants">
-  {{range $p.GrantRows}}
-    <li id="grant-{{.Name}}">
-      <div>
-        <span class="cred-head"><span class="cred-name">{{.Name}}</span>{{if .BuiltIn}}<span class="pill hollow">built in</span>{{else}}<span class="pk access-named">own</span>{{end}}{{if eq .Name $p.UnassignedValue}}<span class="pill hollow">unassigned tools</span>{{end}}<span class="aside">{{len .Tools}} {{if eq (len .Tools) 1}}tool{{else}}tools{{end}}</span></span>
-        <span class="cred-meta">{{.Description}}</span>
-        {{if not .Closed}}<span class="cred-meta">Asked for as <code>{"server": "{{$p.Server.Alias}}", "access": "{{.Name}}"}</code></span>{{end}}
-      </div>
-      <div class="cred-actions">
-        {{if not .BuiltIn}}
-        <form method="post" action="/servers/{{$p.Server.Alias}}/grants/remove" class="inline" data-confirm="Remove grant {{.Name}} of {{$p.Server.Alias}}? Its tools go back to what unassigned tools need{{if eq .Name $p.UnassignedValue}}, which becomes closed{{end}}.">
-          <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="name" value="{{.Name}}">
-          <button type="submit" class="small danger" aria-label="Remove {{.Name}}">Remove</button>
-        </form>
-        {{end}}
-      </div>
-    </li>
-  {{end}}
-  </ul>
-  <form method="post" action="/servers/{{$p.Server.Alias}}/grants/add" class="inline add-grant">
-    <input type="hidden" name="csrf" value="{{$.CSRF}}">
-    <input type="text" name="name" required pattern="[a-z][a-z0-9_\-]{0,31}" maxlength="32" class="mono" aria-label="Grant name" placeholder="name, e.g. admin">
-    <input type="text" name="description" required maxlength="300" aria-label="What the grant allows" placeholder="What it allows, shown to the approver">
-    <button type="submit" class="small">Add grant</button>
-  </form>
+  <div class="panel-head"><h2 id="grants-h">Tool grants</h2><a class="button small" href="/servers/{{.Alias}}/grants">Manage tool grants</a></div>
+  <p class="lead">Each tool needs one <code>ilekun.server</code> grant. Tools on <em>Default</em> need {{$p.UnassignedLabel}}{{with .ToolGrants.Tools}}; {{len .}} {{if eq (len .) 1}}tool has{{else}}tools have{{end}} a grant of {{if eq (len .) 1}}its{{else}}their{{end}} own{{end}}{{with .ToolGrants.Grants}}. Grants of this server's own: {{range $i, $g := .}}{{if $i}}, {{end}}<code>{{$g.Name}}</code>{{end}}{{end}}.</p>
 </section>
 {{end}}
 
@@ -165,44 +130,23 @@
     <h2 id="tools-h">Tools</h2>
     {{with $p.Listing}}<span class="aside">{{len .Tools}} listed {{template "when" .At}}{{if .For}} for <span class="mono">{{.For}}</span>{{else}} by Ilekun{{if and (eq $p.Server.Kind "nebartva") $p.Gateway}} as <span class="mono">{{$p.Gateway}}</span>{{end}}{{end}}</span>{{else}}<span class="aside">not listed</span>{{end}}
   </summary>
-  {{if eq .Kind "granted"}}<p class="lead" id="grant-rule">A call needs the <code>ilekun.server</code> grant its tool is assigned. A tool left <em>unassigned</em> needs {{$p.UnassignedLabel}} (set in the Grants panel; by hint means <code>read</code> when its <code>readOnlyHint</code> is true, otherwise <code>write</code>). Tools that need <em>closed</em> are hidden from agents.</p>{{end}}
+  {{if eq .Kind "granted"}}<p class="lead" id="grant-rule">Each tool needs the grant shown. Tools on the default need {{$p.UnassignedLabel}} (by hint: <code>read</code> when the tool's <code>readOnlyHint</code> is true, otherwise <code>write</code>). Change them on <a href="/servers/{{.Alias}}/grants">Tool grants</a>.</p>{{end}}
   {{if $p.Listing}}
     {{if $p.Listing.Tools}}
-    {{if eq .Kind "granted"}}<form method="post" action="/servers/{{.Alias}}/grants/tools" id="tool-grants"><input type="hidden" name="csrf" value="{{$.CSRF}}"></form>{{end}}
     <div class="table-wrap cards-wrap">
     <table class="cards tools">
-      <thead><tr>{{if eq .Kind "granted"}}<th scope="col" class="pick"><span class="sr-only">Check</span></th>{{end}}<th scope="col">Tool</th><th scope="col">Description</th>{{if eq .Kind "granted"}}<th scope="col" class="access">Grant needed</th>{{end}}</tr></thead>
+      <thead><tr><th scope="col">Tool</th><th scope="col">Description</th>{{if eq .Kind "granted"}}<th scope="col" class="access">Grant needed</th>{{end}}</tr></thead>
       <tbody>
       {{range $p.Listing.Tools}}
       <tr>
-        {{if eq $p.Server.Kind "granted"}}<td class="pick" data-label="Check"><input type="checkbox" name="pick" value="{{.Name}}" form="tool-grants" aria-label="Check {{.Name}}"></td>{{end}}
         <td class="card-title" data-label="Tool"><span class="tool-name">{{.Name}}</span>{{if .ReadOnly}} <span class="ro" title="readOnlyHint is true">read-only</span>{{end}}</td>
         <td data-label="Description"><span class="tool-desc">{{if .Title}}<strong>{{.Title}}.</strong> {{end}}{{truncate 200 .Description}}</span></td>
-        {{if eq $p.Server.Kind "granted"}}{{$t := .}}
-        <td data-label="Grant needed">
-          <input type="hidden" name="tool" value="{{.Name}}" form="tool-grants">
-          <select name="grant:{{.Name}}" form="tool-grants" aria-label="Grant {{.Name}} needs" class="mono">
-            <option value=""{{if not .Assigned}} selected{{end}}>unassigned: {{if eq $p.UnassignedValue "hint"}}{{if .ReadOnly}}read{{else}}write{{end}}{{else}}{{$p.UnassignedValue}}{{end}}</option>
-            {{range $p.GrantRows}}<option value="{{.Name}}"{{if eq .Name $t.Assigned}} selected{{end}}>{{.Name}}</option>{{end}}
-          </select>
-        </td>
-        {{end}}
+        {{if eq $p.Server.Kind "granted"}}<td data-label="Grant needed"><code>{{.Access}}</code>{{if not .Assigned}} <span class="muted">default</span>{{end}}</td>{{end}}
       </tr>
       {{end}}
       </tbody>
     </table>
     </div>
-    {{if eq .Kind "granted"}}<div class="form-foot tool-grants-foot">
-      <span class="bulk">
-        <label for="bulk-grant">Set checked tools to</label>
-        <select id="bulk-grant" name="bulk_grant" form="tool-grants" class="mono">
-          <option value="">unassigned</option>
-          {{range $p.GrantRows}}<option value="{{.Name}}">{{.Name}}</option>{{end}}
-        </select>
-        <button type="submit" form="tool-grants" name="action" value="bulk" class="small">Set checked</button>
-      </span>
-      <button type="submit" form="tool-grants" name="action" value="save" class="primary">Save tool grants</button>
-    </div>{{end}}
     {{else}}<div class="empty"><strong>The server lists no tools.</strong>It may offer prompts or resources only.</div>{{end}}
   {{else if and (eq .Kind "nebartva") (eq $h.State "needs_grant")}}
   <div class="empty"><strong>No tool list: the server wants a grant to list.</strong>It verified <span class="mono">{{$p.Gateway}}</span> but lists its tools only to callers with a grant. Change the server to answer listing to any verified caller; calls still need their grants. Its tools also appear here once an agent or token principal with access lists them through Ilekun.</div>
@@ -231,13 +175,13 @@
       {{if $f.IsNew}}
       <div class="field">
         <label for="f-alias">Alias</label>
-        <input id="f-alias" name="alias" value="{{$f.Alias}}" required pattern="[a-z][a-z0-9]{0,15}" maxlength="16" class="mono" autocomplete="off" placeholder="almanac" aria-describedby="f-alias-hint">
+        <input id="f-alias" name="alias" value="{{$f.Alias}}" required pattern="[a-z][a-z0-9]{0,15}" maxlength="16" class="mono" autocomplete="off" placeholder="docs" aria-describedby="f-alias-hint">
         <p class="hint" id="f-alias-hint">Prefix of its tool names, as <code>alias__tool</code>. Lowercase letters and digits, starting with a letter, up to 16. Can't be changed later.</p>
       </div>
       {{end}}
       <div class="field">
         <label for="f-name">Display name <span class="opt">optional</span></label>
-        <input id="f-name" name="display_name" value="{{$f.DisplayName}}" maxlength="100" autocomplete="off" placeholder="Almanac knowledge base">
+        <input id="f-name" name="display_name" value="{{$f.DisplayName}}" maxlength="100" autocomplete="off" placeholder="Docs knowledge base">
       </div>
       <div class="field field-wide">
         <label for="f-description">Public catalog description</label>
@@ -292,12 +236,12 @@
       <p class="note" data-kind="nebartva">Nebartva-authorized servers are reached over HTTP, with a fresh attestation for each request.</p>
       <div class="field url-field">
         <label for="f-url">URL</label>
-        <input id="f-url" name="url" value="{{$f.URL}}" type="url" class="mono" placeholder="https://almanac.example.com/mcp" autocomplete="off">
+        <input id="f-url" name="url" value="{{$f.URL}}" type="url" class="mono" placeholder="https://docs.example.test/mcp" autocomplete="off">
         <p class="hint">The server's MCP endpoint. HTTPS, except loopback.</p>
       </div>
       <div class="field" data-kind="nebartva">
         <label for="f-svc">Nebartva service ID</label>
-        <input id="f-svc" name="nebartva_service" value="{{$f.NebartvaService}}" class="mono" maxlength="64" placeholder="almanac" autocomplete="off">
+        <input id="f-svc" name="nebartva_service" value="{{$f.NebartvaService}}" class="mono" maxlength="64" placeholder="docs" autocomplete="off">
         <p class="hint">The ID the server is registered under in Nebartva. Attestations are addressed to it.</p>
       </div>
       <div class="field" data-kind="granted open" data-transport="stdio">

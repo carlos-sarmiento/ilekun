@@ -14,5 +14,5 @@ browser:
   issuer: https://id.example.test
   # The dev proxy's fixed address on the quick start network (compose.yaml).
   # Only this socket peer may send X-Auth-* headers or reach /mcp.
-  trusted_proxy_ips: [10.231.47.10]
+  trusted_proxy_ips: [10.123.45.10]
   allowed_groups: [operators]

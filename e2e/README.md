@@ -14,7 +14,7 @@ is deployed.
 - A Nebartva repository, by default a `nebartva` checkout next to this one.
 
 The tests skip, rather than fail, when `unshare` or the Nebartva source is
-missing. The temporary-access delivery gate requires a run with zero skips.
+missing. A run that skips any scenario is incomplete.
 
 ## Running
 
@@ -47,9 +47,9 @@ Builds run at `nice -n 19` and `ionice -c 3`.
   callback origin reaches Ilekun's `/.well-known/nebartva/validate` through an
   HTTPS front; principal issuer, request signer and relay `ilekun` with
   Ilekun's signing key (the signer authenticates fixture principals); agent
-  `fossil` with its request signer `host-signer`; and services `vault` and
+  `agent-a` with its request signer `host-signer`; and services `vault` and
   `locker`, the Nebartva-aware fixtures. Ilekun's signer enables
-  `allow_relay`, and fossil's session assertion names the `operator` approval
+  `allow_relay`, and agent-a's session assertion names the `operator` approval
   channel. A plain HTTP front routes `/v1/` and
   `/mcp` like a deployment's reverse proxy does.
 - **Ilekun** with a generated configuration on a loopback `public_origin`. The
@@ -81,8 +81,8 @@ and `read_secret`, which needs a `vault.read` grant.
 | `a_token_principal_eras`   | 2025-11-25, 2025-06-18 and 2026-07-28 clients: catalog, credential injection, list changes.                                                                                                                                                                                                                                                                                                             |
 | `b_granted_server`         | Denial names the capability; grant through the `nebartva` tools; read allowed, write denied.                                                                                                                                                                                                                                                                                                            |
 | `c_attested_agent`         | Attested agent: list (grant tools included), open and granted calls, relayed attestation to `vault`, replay refused.                                                                                                                                                                                                                                                                                    |
-| `c2_profiles`              | `fossil` on `/mcp/p/<profile>` sees only its servers, relays to `vault`; path-bound attestation, sessions and list changes; unknown profile 404.                                                                                                                                                                                                                                                         |
-| `c3_agent_grant_tools`     | `fossil` uses the `nebartva__` tools through Ilekun: relayed `list_services`, `request_grant`, operator approval, `grant_status`, then the granted call; a headless session gets `approval_channel_required`. Skipped on a Nebartva without the authority relay.                                                                                                                                         |
+| `c2_profiles`              | `agent-a` on `/mcp/p/<profile>` sees only its servers, relays to `vault`; path-bound attestation, sessions and list changes; unknown profile 404.                                                                                                                                                                                                                                                       |
+| `c3_agent_grant_tools`     | `agent-a` uses the `nebartva__` tools through Ilekun: relayed `list_services`, `request_grant`, operator approval, `grant_status`, then the granted call; a headless session gets `approval_channel_required`. Skipped on a Nebartva without the authority relay.                                                                                                                                       |
 | `d_management`             | Reads need `ilekun.read`; one `ilekun.profile.assign` grant listing two servers allows assigning both and not a third; `update_server` sets a credential under `ilekun.server.manage`; values never shown.                                                                                                                                                                                              |
 | `d2_server_management`     | One `ilekun.server.install` grant naming two servers with their URLs installs both (another URL is denied); one `ilekun.server.manage` grant listing both sets credentials, moves a URL (a new origin clears the credential unless the call sets it again), turns a server off and on with `list_changed`, and removes both, but changes no third server; stdio and built-ins refused; all on Activity. |
 | `d3_identity_management`   | One `ilekun.profile.create` grant creates a token principal (token returned once and working), its profile, and refuses to create an agent; one `ilekun.profile.assign` grant assigns them a server; one `ilekun.profile.manage` grant rotates the token (the old one gets 401), deletes the profile and both principals; tokens never in the log or the UI.                                            |

@@ -83,12 +83,12 @@ func TestNebartvaBuiltinForEveryone(t *testing.T) {
 	e.mu.Lock()
 	e.eng.builtins[nebartvaproxy.Alias] = nebartvaproxy.New(authority, nil)
 	e.mu.Unlock()
-	e.cat.AddProfile("fossil", "hooks")
+	e.cat.AddProfile("agent-a", "hooks")
 	tok, _ := e.principal("alice")
 
 	agentList := func(path string) []string {
 		h, req := modern(1, "tools/list", nil, nil)
-		h["Nebartva-Request"] = "agent:fossil"
+		h["Nebartva-Request"] = "agent:agent-a"
 		status, _, body := e.do(http.MethodPost, path, "", h, req)
 		m, err := wire.Decode(body)
 		if status != http.StatusOK || err != nil || m.Error != nil {
@@ -123,7 +123,7 @@ func TestNebartvaBuiltinForEveryone(t *testing.T) {
 	// engine authenticated (without a capability) first.
 	e.auth.ResetCalls()
 	h, req := modern(2, "tools/call", map[string]any{"name": "nebartva__request_grant", "arguments": map[string]any{"purpose": "x"}}, nil)
-	h["Nebartva-Request"] = "agent:fossil"
+	h["Nebartva-Request"] = "agent:agent-a"
 	status, _, body := e.do(http.MethodPost, "/mcp/p/hooks", "", h, req)
 	if status != http.StatusOK || !strings.Contains(string(body), "pending") {
 		t.Fatalf("agent call: %d %s", status, body)
@@ -132,14 +132,14 @@ func TestNebartvaBuiltinForEveryone(t *testing.T) {
 	relayed := append([]relayRecord(nil), authority.relayed...)
 	sent := authority.headers[len(authority.headers)-1]
 	authority.mu.Unlock()
-	if len(relayed) != 1 || relayed[0].in.Attestation != "agent:fossil" || relayed[0].in.Principal.ID != "fossil" || relayed[0].in.Principal.Profile != "hooks" {
+	if len(relayed) != 1 || relayed[0].in.Attestation != "agent:agent-a" || relayed[0].in.Principal.ID != "agent-a" || relayed[0].in.Principal.Profile != "hooks" {
 		t.Fatalf("relayed=%+v", relayed)
 	}
 	before := relayed[0].authBefore
-	if len(before) != 1 || before[0].PrincipalID != "fossil" || before[0].Capability != nil || before[0].Err != nil {
+	if len(before) != 1 || before[0].PrincipalID != "agent-a" || before[0].Capability != nil || before[0].Err != nil {
 		t.Fatalf("authentication before the relay: %+v", before)
 	}
-	if sent.Get("Nebartva-Request") != "relayed-for-fossil" || sent.Get("Agent-Session") != "" || sent.Get("Agent-Approval-Assertion") != "" {
+	if sent.Get("Nebartva-Request") != "relayed-for-agent-a" || sent.Get("Agent-Session") != "" || sent.Get("Agent-Approval-Assertion") != "" {
 		t.Fatalf("authority headers: %v", sent)
 	}
 

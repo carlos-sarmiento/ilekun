@@ -16,7 +16,7 @@ func TestTemporaryAccessValidation(t *testing.T) {
 	assignmentOnly.AllowTemporaryAccess = &allow
 	cat.servers["private"] = assignmentOnly
 	h := newTestClient(t, callbackAuthority).ValidationHandler(cat)
-	for _, principal := range []string{"orbit", "ilekun.laptop"} {
+	for _, principal := range []string{"agent-b", "ilekun.laptop"} {
 		for _, ttl := range []int{1, 3600, 86400} {
 			req := fmt.Sprintf(`{"scope":"agent","standing":false,"ttl_seconds":%d}`, ttl)
 			got := callValidation(t, h, testCallbackToken, validationBody(principal, capabilityMCPAccess, `{"server":"files"}`, req))
@@ -32,7 +32,7 @@ func TestTemporaryAccessValidation(t *testing.T) {
 			}
 		}
 	}
-	standingResponse := callValidation(t, h, testCallbackToken, validationBody("orbit", capabilityMCPAccess, `{"server":"files"}`, standing))
+	standingResponse := callValidation(t, h, testCallbackToken, validationBody("agent-b", capabilityMCPAccess, `{"server":"files"}`, standing))
 	if standingResponse.response.RejectionCode != "standing_unsupported" {
 		t.Fatalf("standing rejection: %s", standingResponse.raw)
 	}
@@ -41,12 +41,12 @@ func TestTemporaryAccessValidation(t *testing.T) {
 		{`{"server":"files"}`, `{"scope":"agent","standing":false,"ttl_seconds":86401}`},
 		{`{"server":"files"}`, `{"scope":"agent","standing":false,"ttl_seconds":0}`},
 		{`{"server":"files"}`, `{"scope":"agent","standing":false}`},
-		{`{"server":"files","extra":true}`, agentHour}, {`{"server":"files","server":"gostore"}`, agentHour},
+		{`{"server":"files","extra":true}`, agentHour}, {`{"server":"files","server":"inventory"}`, agentHour},
 		{`{}`, agentHour}, {`{"server":"off"}`, agentHour}, {`{"server":"missing"}`, agentHour},
 		{`{"server":"private"}`, agentHour},
 		{`{"server":"ilekun"}`, agentHour}, {`{"server":"nebartva"}`, agentHour}, {`{"server":"access"}`, agentHour},
 	} {
-		got := callValidation(t, h, testCallbackToken, validationBody("orbit", capabilityMCPAccess, tc.payload, tc.option))
+		got := callValidation(t, h, testCallbackToken, validationBody("agent-b", capabilityMCPAccess, tc.payload, tc.option))
 		if got.status != http.StatusOK || got.response.Valid {
 			t.Fatalf("accepted %s %s: %s", tc.payload, tc.option, got.raw)
 		}

@@ -112,7 +112,7 @@ func TestWellKnownCallbackRoutes(t *testing.T) {
 		UI:                ui,
 	})
 	bearer := "Bearer " + testCallbackToken
-	body := validationBody("orbit", "ilekun.server", `{"server":"files","access":"read"}`, sessionHour)
+	body := validationBody("agent-b", "ilekun.server", `{"server":"files","access":"read"}`, sessionHour)
 
 	standard := callRevocation(router, http.MethodPost, httpserver.ValidatePath, bearer, body)
 	legacy := callRevocation(router, http.MethodPost, "/grants/validate", bearer, body)

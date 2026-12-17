@@ -1,0 +1,56 @@
+{{define "content"}}
+{{$p := .Data}}{{$a := $p.Server.Alias}}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/servers">Servers</a> / <a href="/servers/{{$a}}">{{$a}}</a> / Tool grants</nav>
+<div class="page-head">
+  <div>
+    <h1>Tool grants</h1>
+  </div>
+</div>
+<form class="matrix-filter" method="post" action="/servers/{{$a}}/grants/add" aria-label="Add a grant">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <div class="field"><label for="grant-name">New grant</label><input id="grant-name" type="text" name="name" required pattern="[a-z][a-z0-9_\-]{0,31}" maxlength="32" class="mono" placeholder="admin"></div>
+  <div class="field grant-desc-field"><label for="grant-desc">What it allows</label><input id="grant-desc" type="text" name="description" required maxlength="300" placeholder="Shown to whoever approves it"></div>
+  <button type="submit">Add grant</button>
+  <div class="field tool-filter"><label for="tool-filter">Tools</label><input id="tool-filter" type="search" placeholder="Filter" data-grant-filter></div>
+  <span class="filter-count" aria-live="polite" data-grant-count>{{len $p.Rows}} tools</span>
+</form>
+{{if not $p.Rows}}<div class="empty"><strong>No tools listed yet.</strong>Ilekun lists the tools when it checks the server{{if not $p.Server.Enabled}}, and the server is disabled{{end}}. The default row still applies to every tool.</div>{{end}}
+<div class="table-wrap matrix-wrap">
+<table class="matrix" id="grant-matrix">
+  <caption class="sr-only">Tools by grant. Each button gives one tool that grant; a tool without one needs the default in the first row.</caption>
+  <thead><tr>
+    <th scope="col" class="row-col">Tool</th>
+    {{range $p.Columns}}
+    <th scope="col" class="col" data-grant="{{.Value}}" title="{{.Description}}"><span class="col-id">{{.Value}}</span><span class="col-note" data-count="{{.Value}}" data-n="{{.Count}}">{{.Count}} {{if eq .Count 1}}tool{{else}}tools{{end}}</span>{{if .Named}}<span class="col-meta"><form method="post" action="/servers/{{$a}}/grants/remove" data-confirm="Remove the {{.Value}} grant? Its tools go back to the default{{if eq .Value $p.Server.ToolGrants.Unassigned}}, and the default becomes closed{{end}}."><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="name" value="{{.Value}}"><button type="submit" class="small danger" aria-label="Remove {{.Value}}">Remove</button></form></span>{{end}}</th>
+    {{end}}
+  </tr></thead>
+  <tbody>
+  <tr class="default-row">
+    <th scope="row"><div class="row-head"><span class="alias">Default</span>{{if $p.ByHint}} <span class="tag lock-tag">by hint</span>{{end}}<span class="row-note">What a tool without a tick needs.{{if $p.ByHint}} With none ticked here: read for read-only tools, write for the rest.{{end}}</span></div></th>
+    {{range $p.DefaultCells}}
+    <td class="cell">
+      <form method="post" action="/servers/{{$a}}/grants/unassigned">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="unassigned" value="{{if .On}}hint{{else}}{{.Column.Value}}{{end}}">
+        <button type="submit" class="toggle{{if .On}} on{{end}}" aria-pressed="{{if .On}}true{{else}}false{{end}}" aria-label="Default × {{.Column.Value}}" title="{{if .On}}Go back to read or write by hint{{else}}Tools without a tick need {{.Column.Value}}{{end}}"></button>
+      </form>
+    </td>
+    {{end}}
+  </tr>
+  {{range $p.Rows}}{{$t := .}}
+  <tr id="tool-{{.Name}}" data-tool="{{.Name}}" data-needs="{{.Access}}" data-search="{{.Name}} {{.Title}} {{.Description}}" data-read-only="{{if .ReadOnly}}1{{end}}"{{if not .Listed}} class="off stale"{{end}}>
+    <th scope="row"><div class="row-head"><span class="alias mono">{{breakable .Name}}</span>{{if .ReadOnly}} <span class="ro" title="readOnlyHint is true">read-only</span>{{end}}{{if not .Listed}} <span class="pill hollow st-disabled" title="Not in the last tool listing">not listed</span>{{end}}<span class="dname" data-needs-note>{{if .Assigned}}needs {{.Access}}{{else}}default: needs {{.Default}}{{end}}</span>{{with .Description}}<span class="row-note" title="{{.}}">{{truncate 110 .}}</span>{{end}}</div></th>
+    {{range .Cells}}
+    <td class="cell">
+      <form method="post" action="/servers/{{$a}}/grants/tools" data-grant-toggle>
+        <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="tool" value="{{$t.Name}}">
+        <input type="hidden" name="grant:{{$t.Name}}" value="{{if .On}}{{else}}{{.Column.Value}}{{end}}">
+        <button type="submit" class="toggle{{if .On}} on{{end}}" data-grant="{{.Column.Value}}" aria-pressed="{{if .On}}true{{else}}false{{end}}" aria-label="{{$t.Name}} × {{.Column.Value}}" title="{{if .On}}Take {{.Column.Value}} from {{$t.Name}}{{else}}Give {{$t.Name}} {{.Column.Value}}{{end}}"></button>
+      </form>
+    </td>
+    {{end}}
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

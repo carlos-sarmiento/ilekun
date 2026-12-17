@@ -39,16 +39,16 @@ func setup(t *testing.T) (*Server, *store.Store) {
 	if err := st.SetCredential(ctx, "web", "token", secretValue); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := st.CreateTokenPrincipal(ctx, "cobalt"); err != nil {
+	if _, _, err := st.CreateTokenPrincipal(ctx, "workstation"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.Assign(ctx, "ilekun.cobalt", Alias); err != nil {
+	if _, err := st.Assign(ctx, "ilekun.workstation", Alias); err != nil {
 		t.Fatal(err)
 	}
-	// The agents Nebartva registers, as the tests see them. "orbit" is listed
+	// The agents Nebartva registers, as the tests see them. "agent-b" is listed
 	// and enabled; "off" is registered but disabled; "nova" is not registered
 	// at all, so anything naming it must be refused.
-	agents := &fakeAgents{list: []core.Agent{{ID: "orbit", Enabled: true}, {ID: "off", Enabled: false}}}
+	agents := &fakeAgents{list: []core.Agent{{ID: "agent-b", Enabled: true}, {ID: "off", Enabled: false}}}
 	return New(st, newFakeEngine(), agents), st
 }
 
@@ -115,7 +115,7 @@ func (f *fakeEngine) ToolListing(alias string) (core.ToolListing, bool) {
 	return l, ok
 }
 
-var codex = core.Inbound{Principal: core.Principal{Kind: core.PrincipalToken, ID: "ilekun.cobalt", RuntimeID: "ilekun", TokenID: "t"}}
+var codex = core.Inbound{Principal: core.Principal{Kind: core.PrincipalToken, ID: "ilekun.workstation", RuntimeID: "ilekun", TokenID: "t"}}
 
 type callResult struct {
 	Content []struct {
@@ -144,15 +144,15 @@ func TestVisibility(t *testing.T) {
 	if !s.Visible(ctx, codex.Principal) {
 		t.Fatal("assigned principal cannot see the built-in")
 	}
-	orbit := core.Principal{Kind: core.PrincipalAgent, ID: "orbit"}
-	if s.Visible(ctx, orbit) || s.Visible(ctx, core.Principal{}) {
+	agentB := core.Principal{Kind: core.PrincipalAgent, ID: "agent-b"}
+	if s.Visible(ctx, agentB) || s.Visible(ctx, core.Principal{}) {
 		t.Fatal("unassigned principal sees the built-in")
 	}
-	if r, _ := call(t, s, core.Inbound{Principal: orbit}, "list_servers", `{}`); !r.IsError {
+	if r, _ := call(t, s, core.Inbound{Principal: agentB}, "list_servers", `{}`); !r.IsError {
 		t.Fatal("unassigned principal could call")
 	}
-	st.Assign(ctx, "orbit", Alias)
-	if !s.Visible(ctx, orbit) {
+	st.Assign(ctx, "agent-b", Alias)
+	if !s.Visible(ctx, agentB) {
 		t.Fatal("newly assigned agent cannot see the built-in")
 	}
 	if s.Alias() != "ilekun" {
@@ -212,20 +212,20 @@ func TestCapabilities(t *testing.T) {
 		}
 	}
 	cases := map[string]struct{ name, args, wantType, want string }{
-		"assign":          {"assign_server", `{"principal":"orbit","server":"web"}`, TypeProfileAssign, `{"identities":["orbit"],"servers":["web"]}`},
-		"unassign":        {"unassign_server", `{"principal":"orbit","server":"web"}`, TypeProfileAssign, `{"identities":["orbit"],"servers":["web"]}`},
-		"assign ilekun":   {"assign_server", `{"principal":"ilekun.cobalt","server":"ilekun"}`, TypeProfileAssign, `{"identities":["ilekun.cobalt"],"servers":["ilekun"]}`},
-		"assign profile":  {"assign_server", `{"principal":"orbit@hooks","server":"web"}`, TypeProfileAssign, `{"identities":["orbit@hooks"],"servers":["web"]}`},
+		"assign":          {"assign_server", `{"principal":"agent-b","server":"web"}`, TypeProfileAssign, `{"identities":["agent-b"],"servers":["web"]}`},
+		"unassign":        {"unassign_server", `{"principal":"agent-b","server":"web"}`, TypeProfileAssign, `{"identities":["agent-b"],"servers":["web"]}`},
+		"assign ilekun":   {"assign_server", `{"principal":"ilekun.workstation","server":"ilekun"}`, TypeProfileAssign, `{"identities":["ilekun.workstation"],"servers":["ilekun"]}`},
+		"assign profile":  {"assign_server", `{"principal":"agent-b@hooks","server":"web"}`, TypeProfileAssign, `{"identities":["agent-b@hooks"],"servers":["web"]}`},
 		"bad json":        {"assign_server", `not json`, TypeProfileAssign, `{"identities":[""],"servers":[""]}`},
 		"null args":       {"unassign_server", ``, TypeProfileAssign, `{"identities":[""],"servers":[""]}`},
 		"create token":    {"create_principal", `{"kind":"token","principal":"ilekun.laptop"}`, TypeProfileCreate, `{"identities":["ilekun.laptop"]}`},
 		"no kind":         {"create_principal", `{"principal":"ilekun.vega"}`, TypeProfileCreate, `{"identities":["ilekun.vega"]}`},
 		"bad kind":        {"create_principal", `{"kind":"robot","principal":"ilekun.vega"}`, TypeProfileCreate, `{"identities":["ilekun.vega"]}`},
-		"create profile":  {"create_profile", `{"profile":"vega@binder"}`, TypeProfileCreate, `{"identities":["vega@binder"]}`},
-		"rotate":          {"rotate_token", `{"principal":"ilekun.cobalt"}`, TypeProfileManage, `{"identities":["ilekun.cobalt"]}`},
-		"delete profile":  {"delete_profile", `{"profile":"orbit@hooks"}`, TypeProfileManage, `{"identities":["orbit@hooks"]}`},
-		"delete agent":    {"delete_principal", `{"principal":"orbit"}`, TypeProfileManage, `{"identities":["orbit"]}`},
-		"delete token":    {"delete_principal", `{"principal":"ilekun.cobalt"}`, TypeProfileManage, `{"identities":["ilekun.cobalt"]}`},
+		"create profile":  {"create_profile", `{"profile":"vega@notes"}`, TypeProfileCreate, `{"identities":["vega@notes"]}`},
+		"rotate":          {"rotate_token", `{"principal":"ilekun.workstation"}`, TypeProfileManage, `{"identities":["ilekun.workstation"]}`},
+		"delete profile":  {"delete_profile", `{"profile":"agent-b@hooks"}`, TypeProfileManage, `{"identities":["agent-b@hooks"]}`},
+		"delete agent":    {"delete_principal", `{"principal":"agent-b"}`, TypeProfileManage, `{"identities":["agent-b"]}`},
+		"delete token":    {"delete_principal", `{"principal":"ilekun.workstation"}`, TypeProfileManage, `{"identities":["ilekun.workstation"]}`},
 		"malformed id":    {"create_principal", `{"principal":"Not An ID"}`, TypeProfileCreate, `{"identities":["Not An ID"]}`},
 		"create bad json": {"create_principal", `[`, TypeProfileCreate, `{"identities":[""]}`},
 		"rotate number":   {"rotate_token", `{"principal":1}`, TypeProfileManage, `{"identities":[""]}`},
@@ -243,17 +243,17 @@ func TestCapabilities(t *testing.T) {
 	// No grant could allow these, so none is asked for; Call refuses them
 	// (TestNebartvaIsLocked, TestIdentityRefusals).
 	for _, c := range []struct{ name, args string }{
-		{"assign_server", `{"principal":"orbit","server":"nebartva"}`},
-		{"unassign_server", `{"principal":"orbit","server":"nebartva"}`},
-		{"create_principal", `{"kind":"agent","principal":"orbit@hooks"}`},
+		{"assign_server", `{"principal":"agent-b","server":"nebartva"}`},
+		{"unassign_server", `{"principal":"agent-b","server":"nebartva"}`},
+		{"create_principal", `{"kind":"agent","principal":"agent-b@hooks"}`},
 		{"create_principal", `{"kind":"agent","principal":"vega","note":"x"}`},
 		{"create_principal", `{"kind":"token","principal":"vega"}`},
 		{"create_principal", `{"kind":"agent","principal":"ilekun.laptop"}`},
-		{"delete_principal", `{"principal":"orbit@hooks"}`},
-		{"rotate_token", `{"principal":"orbit"}`},
-		{"rotate_token", `{"principal":"orbit@hooks"}`},
-		{"create_profile", `{"profile":"orbit"}`},
-		{"delete_profile", `{"profile":"ilekun.cobalt"}`},
+		{"delete_principal", `{"principal":"agent-b@hooks"}`},
+		{"rotate_token", `{"principal":"agent-b"}`},
+		{"rotate_token", `{"principal":"agent-b@hooks"}`},
+		{"create_profile", `{"profile":"agent-b"}`},
+		{"delete_profile", `{"profile":"ilekun.workstation"}`},
 	} {
 		if got := s.Capability(c.name, json.RawMessage(c.args)); got != nil {
 			t.Fatalf("%s %s: %+v", c.name, c.args, got)
@@ -263,14 +263,14 @@ func TestCapabilities(t *testing.T) {
 
 func TestNebartvaIsLocked(t *testing.T) {
 	s, st := setup(t)
-	if _, err := st.AddProfile(ctx, "orbit", "hooks", ""); err != nil {
+	if _, err := st.AddProfile(ctx, "agent-b", "hooks", ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"assign_server", "unassign_server"} {
 		for _, args := range []string{
-			`{"principal":"orbit","server":"nebartva"}`,
-			`{"principal":"ilekun.cobalt","server":"nebartva"}`,
-			`{"principal":"orbit@hooks","server":"nebartva"}`,
+			`{"principal":"agent-b","server":"nebartva"}`,
+			`{"principal":"ilekun.workstation","server":"nebartva"}`,
+			`{"principal":"agent-b@hooks","server":"nebartva"}`,
 		} {
 			r, raw := call(t, s, codex, name, args)
 			if !r.IsError || !strings.Contains(raw, "always on") || !strings.Contains(raw, "can't be assigned or unassigned") {
@@ -278,7 +278,7 @@ func TestNebartvaIsLocked(t *testing.T) {
 			}
 		}
 	}
-	if ok, _ := st.IsAssigned(ctx, "orbit", "web"); ok {
+	if ok, _ := st.IsAssigned(ctx, "agent-b", "web"); ok {
 		t.Fatal("a refused call assigned web")
 	}
 	_, raw := call(t, s, codex, "list_servers", `{}`)
@@ -289,7 +289,7 @@ func TestNebartvaIsLocked(t *testing.T) {
 
 func TestReadTools(t *testing.T) {
 	s, st := setup(t)
-	st.Assign(ctx, "orbit", "web")
+	st.Assign(ctx, "agent-b", "web")
 
 	r, raw := call(t, s, codex, "list_servers", `{}`)
 	if r.IsError || !strings.Contains(raw, `"alias":"web"`) || !strings.Contains(raw, `"set":true`) || !strings.Contains(raw, `"tool_count":3`) || !strings.Contains(raw, `"state":"healthy"`) || !strings.Contains(raw, `"nebartva"`) {
@@ -300,11 +300,11 @@ func TestReadTools(t *testing.T) {
 	}
 
 	r, raw = call(t, s, codex, "list_principals", `{}`)
-	if r.IsError || !strings.Contains(raw, `"id":"ilekun.cobalt"`) || !strings.Contains(raw, `"has_token":true`) || !strings.Contains(raw, `"id":"orbit"`) || strings.Contains(raw, "ilk_") {
+	if r.IsError || !strings.Contains(raw, `"id":"ilekun.workstation"`) || !strings.Contains(raw, `"has_token":true`) || !strings.Contains(raw, `"id":"agent-b"`) || strings.Contains(raw, "ilk_") {
 		t.Fatalf("list_principals: %s", raw)
 	}
 
-	r, raw = call(t, s, codex, "list_assignments", `{"principal":"orbit"}`)
+	r, raw = call(t, s, codex, "list_assignments", `{"principal":"agent-b"}`)
 	if r.IsError || !strings.Contains(raw, `"server":"web"`) || strings.Contains(raw, `"server":"ilekun"`) {
 		t.Fatalf("list_assignments filtered: %s", raw)
 	}
@@ -322,23 +322,23 @@ func TestReadTools(t *testing.T) {
 
 func TestAssignTools(t *testing.T) {
 	s, st := setup(t)
-	r, _ := call(t, s, codex, "assign_server", `{"principal":"orbit","server":"web"}`)
+	r, _ := call(t, s, codex, "assign_server", `{"principal":"agent-b","server":"web"}`)
 	if r.IsError {
 		t.Fatal("assign failed")
 	}
-	if ok, _ := st.IsAssigned(ctx, "orbit", "web"); !ok {
+	if ok, _ := st.IsAssigned(ctx, "agent-b", "web"); !ok {
 		t.Fatal("not assigned")
 	}
-	for _, args := range []string{`{"principal":"orbit","server":"ghost"}`, `{"principal":"orbit","server":"nebartva"}`, `{"principal":"Bad","server":"web"}`, `{"server":"web"}`} {
+	for _, args := range []string{`{"principal":"agent-b","server":"ghost"}`, `{"principal":"agent-b","server":"nebartva"}`, `{"principal":"Bad","server":"web"}`, `{"server":"web"}`} {
 		if r, _ := call(t, s, codex, "assign_server", args); !r.IsError {
 			t.Fatalf("accepted %s", args)
 		}
 	}
-	r, raw := call(t, s, codex, "unassign_server", `{"principal":"orbit","server":"web"}`)
+	r, raw := call(t, s, codex, "unassign_server", `{"principal":"agent-b","server":"web"}`)
 	if r.IsError || !strings.Contains(raw, `"changed":true`) {
 		t.Fatalf("unassign: %s", raw)
 	}
-	if ok, _ := st.IsAssigned(ctx, "orbit", "web"); ok {
+	if ok, _ := st.IsAssigned(ctx, "agent-b", "web"); ok {
 		t.Fatal("still assigned")
 	}
 }
@@ -403,10 +403,10 @@ func TestUpdateCredentialsNeverLeak(t *testing.T) {
 // that the capability stays the server's alone.
 func TestProfileIDs(t *testing.T) {
 	s, st := setup(t)
-	if _, err := st.AddProfile(ctx, "orbit", "hooks", "webhooks"); err != nil {
+	if _, err := st.AddProfile(ctx, "agent-b", "hooks", "webhooks"); err != nil {
 		t.Fatal(err)
 	}
-	profile := core.Inbound{Principal: core.Principal{Kind: core.PrincipalAgent, ID: "orbit", RuntimeID: "agent-host", Profile: "hooks"}}
+	profile := core.Inbound{Principal: core.Principal{Kind: core.PrincipalAgent, ID: "agent-b", RuntimeID: "agent-runtime", Profile: "hooks"}}
 	if s.Visible(ctx, profile.Principal) {
 		t.Fatal("an unassigned profile sees the built-in")
 	}
@@ -416,38 +416,38 @@ func TestProfileIDs(t *testing.T) {
 		t.Fatal("a token principal's profile inherited its main assignment")
 	}
 
-	r, raw := call(t, s, codex, "assign_server", `{"principal":"orbit@hooks","server":"web"}`)
+	r, raw := call(t, s, codex, "assign_server", `{"principal":"agent-b@hooks","server":"web"}`)
 	if r.IsError || !strings.Contains(raw, `"changed":true`) {
 		t.Fatalf("assign to a profile: %s", raw)
 	}
-	if r, raw := call(t, s, codex, "assign_server", `{"principal":"orbit@nope","server":"web"}`); !r.IsError || !strings.Contains(raw, "not found") {
+	if r, raw := call(t, s, codex, "assign_server", `{"principal":"agent-b@nope","server":"web"}`); !r.IsError || !strings.Contains(raw, "not found") {
 		t.Fatalf("assign to an undefined profile: %s", raw)
 	}
-	if r, raw := call(t, s, codex, "assign_server", `{"principal":"orbit@Bad","server":"web"}`); !r.IsError || !strings.Contains(raw, "profile name") {
+	if r, raw := call(t, s, codex, "assign_server", `{"principal":"agent-b@Bad","server":"web"}`); !r.IsError || !strings.Contains(raw, "profile name") {
 		t.Fatalf("assign to a malformed profile: %s", raw)
 	}
-	_, raw = call(t, s, codex, "list_assignments", `{"principal":"orbit@hooks"}`)
-	if !strings.Contains(raw, `"principal":"orbit@hooks","server":"web"`) {
+	_, raw = call(t, s, codex, "list_assignments", `{"principal":"agent-b@hooks"}`)
+	if !strings.Contains(raw, `"principal":"agent-b@hooks","server":"web"`) {
 		t.Fatalf("list_assignments for the profile: %s", raw)
 	}
-	if _, raw := call(t, s, codex, "list_assignments", `{"principal":"orbit"}`); strings.Contains(raw, `"server":"web"`) {
+	if _, raw := call(t, s, codex, "list_assignments", `{"principal":"agent-b"}`); strings.Contains(raw, `"server":"web"`) {
 		t.Fatalf("the main catalog lists the profile's assignment: %s", raw)
 	}
 	_, raw = call(t, s, codex, "list_principals", `{}`)
-	if !strings.Contains(raw, `"id":"orbit@hooks","principal":"orbit","name":"hooks","note":"webhooks"`) {
+	if !strings.Contains(raw, `"id":"agent-b@hooks","principal":"agent-b","name":"hooks","note":"webhooks"`) {
 		t.Fatalf("list_principals without the profile: %s", raw)
 	}
-	if r, raw := call(t, s, codex, "unassign_server", `{"principal":"orbit@hooks","server":"web"}`); r.IsError || !strings.Contains(raw, `"changed":true`) {
+	if r, raw := call(t, s, codex, "unassign_server", `{"principal":"agent-b@hooks","server":"web"}`); r.IsError || !strings.Contains(raw, `"changed":true`) {
 		t.Fatalf("unassign from a profile: %s", raw)
 	}
 
 	// The grant names the profile, not its principal.
-	if _, payload := capabilityOf(t, s, "assign_server", `{"principal":"orbit@hooks","server":"web"}`); payload != `{"identities":["orbit@hooks"],"servers":["web"]}` {
+	if _, payload := capabilityOf(t, s, "assign_server", `{"principal":"agent-b@hooks","server":"web"}`); payload != `{"identities":["agent-b@hooks"],"servers":["web"]}` {
 		t.Fatalf("capability for a profile assignment: %s", payload)
 	}
 
 	// Assigned to the built-in, the profile sees and uses it.
-	if _, err := st.Assign(ctx, "orbit@hooks", Alias); err != nil {
+	if _, err := st.Assign(ctx, "agent-b@hooks", Alias); err != nil {
 		t.Fatal(err)
 	}
 	if !s.Visible(ctx, profile.Principal) {
@@ -456,7 +456,7 @@ func TestProfileIDs(t *testing.T) {
 	if r, raw := call(t, s, profile, "list_servers", `{}`); r.IsError {
 		t.Fatalf("list_servers from the profile: %s", raw)
 	}
-	if r, _ := call(t, s, core.Inbound{Principal: core.Principal{Kind: core.PrincipalAgent, ID: "orbit"}}, "list_servers", `{}`); !r.IsError {
-		t.Fatal("orbit's main catalog used the built-in only its profile has")
+	if r, _ := call(t, s, core.Inbound{Principal: core.Principal{Kind: core.PrincipalAgent, ID: "agent-b"}}, "list_servers", `{}`); !r.IsError {
+		t.Fatal("agent-b's main catalog used the built-in only its profile has")
 	}
 }

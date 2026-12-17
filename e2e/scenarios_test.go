@@ -139,7 +139,7 @@ func (s *suite) provision(t *testing.T) {
 	t.Logf("provisioned %d servers, principals %s and %s, agent %s; signing key %s", len(s.aliases), mainPrincipal, doomedPrincipal, agentID, e.ilekunPub)
 }
 
-// grantCallback: fossil asks Nebartva for an ilekun.server grant; Nebartva
+// grantCallback: agent-a asks Nebartva for an ilekun.server grant; Nebartva
 // validates it through Ilekun's /.well-known/nebartva/validate over HTTPS;
 // the operator approves it in Nebartva.
 func (s *suite) grantCallback(t *testing.T) {
@@ -290,22 +290,22 @@ func (s *suite) agent(t *testing.T) {
 	e := s.e
 	e.requireEngine(t)
 	signer := &agentTransport{e: e, base: http.DefaultTransport}
-	c := e.connect(t, "fossil", v20251125, signer)
+	c := e.connect(t, "agent-a", v20251125, signer)
 	// Agents have the nebartva grant tools too.
 	want := append(append(fixtureTools("legacy", "ledger"), "vault__read_secret", "vault__whoami"), baselineTools()...)
 	if got := c.toolNames(); !sameSet(got, want) {
 		agents, rejected := e.fx.vault.seen()
 		_, page := e.ui(t).get("/servers/vault")
-		t.Fatalf("fossil tools = %v, want %v (vault verified %v, rejected %v; server page: %s)", got, want, agents, rejected, uiHealth(page))
+		t.Fatalf("agent-a tools = %v, want %v (vault verified %v, rejected %v; server page: %s)", got, want, agents, rejected, uiHealth(page))
 	}
-	if text := c.mustCall("legacy__echo", map[string]any{"message": "fossil"}); text != "legacy:fossil" {
+	if text := c.mustCall("legacy__echo", map[string]any{"message": "agent-a"}); text != "legacy:agent-a" {
 		t.Fatalf("legacy__echo = %q", text)
 	}
-	if text := c.mustCall("ledger__echo", map[string]any{"message": "fossil"}); text != "ledger:fossil" {
-		t.Errorf("ledger__echo with fossil's read grant = %q", text)
+	if text := c.mustCall("ledger__echo", map[string]any{"message": "agent-a"}); text != "ledger:agent-a" {
+		t.Errorf("ledger__echo with agent-a's read grant = %q", text)
 	}
 	if text, isError := c.call("ledger__write_note", map[string]any{"note": "x"}); !isError || !strings.Contains(text, "write") {
-		t.Errorf("ledger__write_note with fossil's read grant: isError=%v %q", isError, text)
+		t.Errorf("ledger__write_note with agent-a's read grant: isError=%v %q", isError, text)
 	}
 	if text := c.mustCall("vault__whoami", map[string]any{}); text != "vault:caller="+agentID {
 		t.Errorf("vault__whoami through the relay = %q", text)
@@ -323,7 +323,7 @@ func (s *suite) agent(t *testing.T) {
 	if len(rejected) > 0 {
 		t.Errorf("the vault rejected relayed attestations: %v", rejected)
 	}
-	t.Logf("fossil authenticated, listed %d tools, called open and granted tools, and the vault accepted %d relayed attestations", len(want), len(agents))
+	t.Logf("agent-a authenticated, listed %d tools, called open and granted tools, and the vault accepted %d relayed attestations", len(want), len(agents))
 
 	// A replayed inbound attestation is rejected.
 	sent, ok := signer.lastPOST(`"legacy__echo"`)

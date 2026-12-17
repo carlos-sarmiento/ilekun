@@ -111,7 +111,7 @@ func (s *Server) Visible(ctx context.Context, p core.Principal) bool {
 
 const (
 	emptySchema     = `{"type":"object","properties":{},"additionalProperties":false}`
-	assignSchema    = `{"type":"object","properties":{"principal":{"type":"string","description":"Identity: a Nebartva agent ID such as \"orbit\", \"ilekun.<name>\" for a token principal, or \"<id>@<profile>\" for one of their profiles."},"server":{"type":"string","description":"Server alias, or \"ilekun\" for this management server. The \"nebartva\" grant tools are always on and can't be assigned or unassigned."}},"required":["principal","server"],"additionalProperties":false}`
+	assignSchema    = `{"type":"object","properties":{"principal":{"type":"string","description":"Identity: a Nebartva agent ID such as \"agent-b\", \"ilekun.<name>\" for a token principal, or \"<id>@<profile>\" for one of their profiles."},"server":{"type":"string","description":"Server alias, or \"ilekun\" for this management server. The \"nebartva\" grant tools are always on and can't be assigned or unassigned."}},"required":["principal","server"],"additionalProperties":false}`
 	listAssignments = `{"type":"object","properties":{"principal":{"type":"string","description":"Only this principal's assignments; \"<id>@<profile>\" for one of its profiles."}},"additionalProperties":false}`
 )
 

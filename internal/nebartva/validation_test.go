@@ -22,19 +22,19 @@ func testCatalog() *fakeCatalog {
 			Grants: []core.NamedGrant{{Name: "purge", Description: "Deletes files for good."}},
 			Tools:  map[string]string{"purge_all": "purge", "shred": "purge"},
 		}},
-		"gostore": {Alias: "gostore", DisplayName: "Doc Store", Kind: core.KindNebartva, Enabled: true},
-		"open":    {Alias: "open", Kind: core.KindOpen, Transport: core.TransportHTTP, URL: "https://open.example/mcp", Enabled: true},
-		"local":   {Alias: "local", Kind: core.KindOpen, Transport: core.TransportStdio, Enabled: true},
+		"inventory": {Alias: "inventory", DisplayName: "Doc Store", Kind: core.KindNebartva, Enabled: true},
+		"open":      {Alias: "open", Kind: core.KindOpen, Transport: core.TransportHTTP, URL: "https://open.example/mcp", Enabled: true},
+		"local":     {Alias: "local", Kind: core.KindOpen, Transport: core.TransportStdio, Enabled: true},
 	}, identities: map[string]store.Identity{
 		// A known agent; one only assignments name; one nothing names.
-		"orbit": {Kind: store.IdentityAgent, Principal: "orbit", Exists: true},
-		"vega":  {Kind: store.IdentityAgent, Principal: "vega", Footprint: true},
-		"nova":  {Kind: store.IdentityAgent, Principal: "nova"},
+		"agent-b": {Kind: store.IdentityAgent, Principal: "agent-b", Exists: true},
+		"vega":    {Kind: store.IdentityAgent, Principal: "vega", Footprint: true},
+		"nova":    {Kind: store.IdentityAgent, Principal: "nova"},
 		// An existing token principal and a free name.
 		"ilekun.laptop": {Kind: store.IdentityToken, Principal: "ilekun.laptop", Name: "laptop", Exists: true},
 		"ilekun.desk":   {Kind: store.IdentityToken, Principal: "ilekun.desk", Name: "desk"},
 		// A defined profile, a free one, and one whose owner is missing.
-		"vega@binder":    {Kind: store.IdentityProfile, Principal: "vega", Profile: "binder", Exists: true, OwnerExists: true},
+		"vega@notes":     {Kind: store.IdentityProfile, Principal: "vega", Profile: "notes", Exists: true, OwnerExists: true},
 		"vega@new":       {Kind: store.IdentityProfile, Principal: "vega", Profile: "new", OwnerExists: true},
 		"ilekun.desk@ci": {Kind: store.IdentityProfile, Principal: "ilekun.desk", Name: "desk", Profile: "ci"},
 	}}
@@ -113,7 +113,7 @@ func scopes(options []option) map[string]bool {
 func TestValidationAuthentication(t *testing.T) {
 	client := newTestClient(t, callbackAuthority)
 	handler := client.ValidationHandler(testCatalog())
-	body := validationBody("orbit", "ilekun.server", `{"server":"files","access":"read"}`, sessionHour)
+	body := validationBody("agent-b", "ilekun.server", `{"server":"files","access":"read"}`, sessionHour)
 	if got := callValidation(t, handler, "", body); got.status != http.StatusUnauthorized {
 		t.Fatalf("no token: %d", got.status)
 	}
@@ -145,11 +145,11 @@ func TestValidationAuthentication(t *testing.T) {
 func TestValidationRejectsMalformedRequests(t *testing.T) {
 	handler := newTestClient(t, callbackAuthority).ValidationHandler(testCatalog())
 	for name, body := range map[string]string{
-		"unknown field": `{"agent_id":"orbit","session_fingerprint":"fp","type":"ilekun.server","payload":{"server":"files","access":"read"},"requested":` + sessionHour + `,"extra":1}`,
-		"trailing":      validationBody("orbit", "ilekun.server", `{"server":"files","access":"read"}`, sessionHour) + `{}`,
+		"unknown field": `{"agent_id":"agent-b","session_fingerprint":"fp","type":"ilekun.server","payload":{"server":"files","access":"read"},"requested":` + sessionHour + `,"extra":1}`,
+		"trailing":      validationBody("agent-b", "ilekun.server", `{"server":"files","access":"read"}`, sessionHour) + `{}`,
 		"not json":      `nope`,
-		"too large":     validationBody("orbit", "ilekun.server", `{"server":"`+strings.Repeat("a", maximumValidationBytes)+`","access":"read"}`, sessionHour),
-		"option field":  validationBody("orbit", "ilekun.server", `{"server":"files","access":"read"}`, `{"scope":"agent","standing":true,"extra":1}`),
+		"too large":     validationBody("agent-b", "ilekun.server", `{"server":"`+strings.Repeat("a", maximumValidationBytes)+`","access":"read"}`, sessionHour),
+		"option field":  validationBody("agent-b", "ilekun.server", `{"server":"files","access":"read"}`, `{"scope":"agent","standing":true,"extra":1}`),
 	} {
 		// The package answers a body that is not a strict validation request
 		// with request_invalid before the policy runs, and 413 above 64 KiB.
@@ -165,28 +165,28 @@ func TestValidationRejectsMalformedRequests(t *testing.T) {
 		}
 	}
 	for name, test := range map[string]struct{ body, code string }{
-		"bad agent id":       {validationBody("Orbit!", "ilekun.server", `{"server":"files","access":"read"}`, sessionHour), "request_invalid"},
-		"session standing":   {validationBody("orbit", "ilekun.server", `{"server":"files","access":"read"}`, `{"scope":"session","standing":true}`), "request_invalid"},
-		"no duration":        {validationBody("orbit", "ilekun.server", `{"server":"files","access":"read"}`, `{"scope":"session","standing":false}`), "request_invalid"},
-		"unknown scope":      {validationBody("orbit", "ilekun.server", `{"server":"files","access":"read"}`, `{"scope":"world","standing":false,"ttl_seconds":1}`), "request_invalid"},
-		"unknown type":       {validationBody("orbit", "ilekun.admin", `{"server":"files","access":"read"}`, sessionHour), "capability_invalid"},
-		"unknown server":     {validationBody("orbit", "ilekun.server", `{"server":"missing","access":"read"}`, sessionHour), "capability_invalid"},
-		"nebartva-kind":      {validationBody("orbit", "ilekun.server", `{"server":"gostore","access":"read"}`, sessionHour), "capability_invalid"},
-		"open server":        {validationBody("orbit", "ilekun.server", `{"server":"open","access":"read"}`, sessionHour), "capability_invalid"},
-		"built-in server":    {validationBody("orbit", "ilekun.server", `{"server":"ilekun","access":"read"}`, sessionHour), "capability_invalid"},
-		"bad access":         {validationBody("orbit", "ilekun.server", `{"server":"files","access":"admin"}`, sessionHour), "capability_invalid"},
-		"extra payload key":  {validationBody("orbit", "ilekun.server", `{"server":"files","access":"read","tool":"x"}`, sessionHour), "capability_invalid"},
-		"missing access":     {validationBody("orbit", "ilekun.server", `{"server":"files"}`, sessionHour), "capability_invalid"},
-		"payload not object": {validationBody("orbit", "ilekun.server", `"files"`, sessionHour), "capability_invalid"},
-		"alias with space":   {validationBody("orbit", "ilekun.server", `{"server":"fi les","access":"read"}`, sessionHour), "capability_invalid"},
-		"issuer session":     {validationBody("ilekun.clover-laptop", "ilekun.server", `{"server":"files","access":"read"}`, sessionHour), "scope_unsupported"},
+		"bad agent id":       {validationBody("Agent-B!", "ilekun.server", `{"server":"files","access":"read"}`, sessionHour), "request_invalid"},
+		"session standing":   {validationBody("agent-b", "ilekun.server", `{"server":"files","access":"read"}`, `{"scope":"session","standing":true}`), "request_invalid"},
+		"no duration":        {validationBody("agent-b", "ilekun.server", `{"server":"files","access":"read"}`, `{"scope":"session","standing":false}`), "request_invalid"},
+		"unknown scope":      {validationBody("agent-b", "ilekun.server", `{"server":"files","access":"read"}`, `{"scope":"world","standing":false,"ttl_seconds":1}`), "request_invalid"},
+		"unknown type":       {validationBody("agent-b", "ilekun.admin", `{"server":"files","access":"read"}`, sessionHour), "capability_invalid"},
+		"unknown server":     {validationBody("agent-b", "ilekun.server", `{"server":"missing","access":"read"}`, sessionHour), "capability_invalid"},
+		"nebartva-kind":      {validationBody("agent-b", "ilekun.server", `{"server":"inventory","access":"read"}`, sessionHour), "capability_invalid"},
+		"open server":        {validationBody("agent-b", "ilekun.server", `{"server":"open","access":"read"}`, sessionHour), "capability_invalid"},
+		"built-in server":    {validationBody("agent-b", "ilekun.server", `{"server":"ilekun","access":"read"}`, sessionHour), "capability_invalid"},
+		"bad access":         {validationBody("agent-b", "ilekun.server", `{"server":"files","access":"admin"}`, sessionHour), "capability_invalid"},
+		"extra payload key":  {validationBody("agent-b", "ilekun.server", `{"server":"files","access":"read","tool":"x"}`, sessionHour), "capability_invalid"},
+		"missing access":     {validationBody("agent-b", "ilekun.server", `{"server":"files"}`, sessionHour), "capability_invalid"},
+		"payload not object": {validationBody("agent-b", "ilekun.server", `"files"`, sessionHour), "capability_invalid"},
+		"alias with space":   {validationBody("agent-b", "ilekun.server", `{"server":"fi les","access":"read"}`, sessionHour), "capability_invalid"},
+		"issuer session":     {validationBody("ilekun.dev-laptop", "ilekun.server", `{"server":"files","access":"read"}`, sessionHour), "scope_unsupported"},
 	} {
 		got := callValidation(t, handler, testCallbackToken, test.body)
 		if got.status != http.StatusOK || got.response.Valid || got.response.RejectionCode != test.code || got.response.MaxTTLSeconds != 0 {
 			t.Errorf("%s: %d %s", name, got.status, got.raw)
 		}
 	}
-	got := callValidation(t, handler, testCallbackToken, validationBody("orbit", "ilekun.server.manage", `{"servers":["files"]}`, `{"scope":"agent","standing":false,"ttl_seconds":86401}`))
+	got := callValidation(t, handler, testCallbackToken, validationBody("agent-b", "ilekun.server.manage", `{"servers":["files"]}`, `{"scope":"agent","standing":false,"ttl_seconds":86401}`))
 	if got.response.Valid || got.response.RejectionCode != "ttl_out_of_range" || got.response.MaxTTLSeconds != 86400 {
 		t.Fatalf("manage ttl: %s", got.raw)
 	}
@@ -199,9 +199,9 @@ func TestValidationRejectsMalformedRequests(t *testing.T) {
 func TestValidationCatalogFailure(t *testing.T) {
 	handler := newTestClient(t, callbackAuthority).ValidationHandler(&fakeCatalog{err: errors.New("database closed")})
 	for _, body := range []string{
-		validationBody("orbit", "ilekun.server", `{"server":"files","access":"read"}`, sessionHour),
-		validationBody("orbit", "ilekun.server.manage", `{"servers":["files"]}`, sessionHour),
-		validationBody("orbit", "ilekun.profile.create", `{"identities":["orbit"]}`, sessionHour),
+		validationBody("agent-b", "ilekun.server", `{"server":"files","access":"read"}`, sessionHour),
+		validationBody("agent-b", "ilekun.server.manage", `{"servers":["files"]}`, sessionHour),
+		validationBody("agent-b", "ilekun.profile.create", `{"identities":["agent-b"]}`, sessionHour),
 	} {
 		if got := callValidation(t, handler, testCallbackToken, body); got.status != http.StatusServiceUnavailable || strings.Contains(got.raw, "database") {
 			t.Fatalf("catalog failure: %d %s", got.status, got.raw)
@@ -211,7 +211,7 @@ func TestValidationCatalogFailure(t *testing.T) {
 
 func TestValidationServerCapability(t *testing.T) {
 	handler := newTestClient(t, callbackAuthority).ValidationHandler(testCatalog())
-	got := callValidation(t, handler, testCallbackToken, validationBody("orbit", "ilekun.server", `{"access":"read","server":"files"}`, sessionHour))
+	got := callValidation(t, handler, testCallbackToken, validationBody("agent-b", "ilekun.server", `{"access":"read","server":"files"}`, sessionHour))
 	checkAcceptable(t, got.response, sessionHour)
 	if got.response.CanonicalType != "ilekun.server" || string(got.response.CanonicalPayload) != `{"server":"files","access":"read"}` {
 		t.Fatalf("canonical=%s %s", got.response.CanonicalType, got.response.CanonicalPayload)
@@ -219,7 +219,7 @@ func TestValidationServerCapability(t *testing.T) {
 	if s := scopes(got.response.ApprovalOptions); !s["session"] || !s["agent"] {
 		t.Fatalf("agent options=%+v", got.response.ApprovalOptions)
 	}
-	if !strings.Contains(got.response.Display.Title, "Team files") || !strings.Contains(got.response.Display.Summary, "orbit") || !strings.Contains(got.response.Display.Summary, `"files"`) {
+	if !strings.Contains(got.response.Display.Title, "Team files") || !strings.Contains(got.response.Display.Summary, "agent-b") || !strings.Contains(got.response.Display.Summary, `"files"`) {
 		t.Fatalf("display=%+v", got.response.Display)
 	}
 	var about target
@@ -228,13 +228,13 @@ func TestValidationServerCapability(t *testing.T) {
 		t.Fatalf("additional data=%+v", about)
 	}
 
-	got = callValidation(t, handler, testCallbackToken, validationBody("orbit", "ilekun.server", `{"server":"files","access":"write"}`, standing))
+	got = callValidation(t, handler, testCallbackToken, validationBody("agent-b", "ilekun.server", `{"server":"files","access":"write"}`, standing))
 	checkAcceptable(t, got.response, standing)
 	if !strings.Contains(got.response.Display.Title, "write") {
 		t.Fatalf("write display=%+v", got.response.Display)
 	}
 
-	got = callValidation(t, handler, testCallbackToken, validationBody("ilekun.clover-laptop", "ilekun.server", `{"server":"files","access":"read"}`, agentHour))
+	got = callValidation(t, handler, testCallbackToken, validationBody("ilekun.dev-laptop", "ilekun.server", `{"server":"files","access":"read"}`, agentHour))
 	checkAcceptable(t, got.response, agentHour)
 	if s := scopes(got.response.ApprovalOptions); s["session"] || !s["agent"] {
 		t.Fatalf("issuer options=%+v", got.response.ApprovalOptions)
@@ -243,7 +243,7 @@ func TestValidationServerCapability(t *testing.T) {
 
 func TestValidationNamedGrant(t *testing.T) {
 	handler := newTestClient(t, callbackAuthority).ValidationHandler(testCatalog())
-	got := callValidation(t, handler, testCallbackToken, validationBody("orbit", "ilekun.server", `{"server":"files","access":"purge"}`, sessionHour))
+	got := callValidation(t, handler, testCallbackToken, validationBody("agent-b", "ilekun.server", `{"server":"files","access":"purge"}`, sessionHour))
 	checkAcceptable(t, got.response, sessionHour)
 	if string(got.response.CanonicalPayload) != `{"server":"files","access":"purge"}` {
 		t.Fatalf("canonical %s", got.response.CanonicalPayload)
@@ -261,7 +261,7 @@ func TestValidationNamedGrant(t *testing.T) {
 	}
 	// Only the server's own grants are accepted, and only for it.
 	for _, payload := range []string{`{"server":"files","access":"admin"}`, `{"server":"open","access":"purge"}`} {
-		if got := callValidation(t, handler, testCallbackToken, validationBody("orbit", "ilekun.server", payload, sessionHour)); got.response.Valid || got.response.RejectionCode != "capability_invalid" {
+		if got := callValidation(t, handler, testCallbackToken, validationBody("agent-b", "ilekun.server", payload, sessionHour)); got.response.Valid || got.response.RejectionCode != "capability_invalid" {
 			t.Fatalf("%s: %+v", payload, got.response)
 		}
 	}
@@ -272,11 +272,11 @@ func TestNamedGrantDisplayCountsLongLists(t *testing.T) {
 	for i := range tools {
 		tools[i] = fmt.Sprintf("tool_number_%03d", i)
 	}
-	text := namedGrantDisplay("orbit", target{Alias: "files", DisplayName: "Team files"}, core.NamedGrant{Name: "purge", Description: "Deletes."}, tools, false)
+	text := namedGrantDisplay("agent-b", target{Alias: "files", DisplayName: "Team files"}, core.NamedGrant{Name: "purge", Description: "Deletes."}, tools, false)
 	if len(text.Summary) > maximumSummaryBytes || !strings.Contains(text.Summary, "200 tools, listed in the details") {
 		t.Fatalf("summary %q", text.Summary)
 	}
-	text = namedGrantDisplay("orbit", target{Alias: "gh", DisplayName: "GitHub"}, core.NamedGrant{Name: "extra", Description: "The rest."}, nil, true)
+	text = namedGrantDisplay("agent-b", target{Alias: "gh", DisplayName: "GitHub"}, core.NamedGrant{Name: "extra", Description: "The rest."}, nil, true)
 	if !strings.Contains(text.Summary, "every tool the operator hasn't assigned another grant") {
 		t.Fatalf("catch-all summary %q", text.Summary)
 	}
@@ -321,19 +321,19 @@ func TestValidationRejectsManagementCapabilities(t *testing.T) {
 		"manage repeated":        {"ilekun.server.manage", `{"servers":["files","files"]}`, agentHour, "capability_invalid"},
 		"manage string":          {"ilekun.server.manage", `{"servers":"files"}`, agentHour, "capability_invalid"},
 		"manage too many":        {"ilekun.server.manage", `{"servers":[` + many(17, func(i int) string { return fmt.Sprintf(`"s%d"`, i) }) + `]}`, agentHour, "capability_invalid"},
-		"manage with identities": {"ilekun.server.manage", `{"identities":["orbit"],"servers":["files"]}`, agentHour, "capability_invalid"},
+		"manage with identities": {"ilekun.server.manage", `{"identities":["agent-b"],"servers":["files"]}`, agentHour, "capability_invalid"},
 		"manage standing":        {"ilekun.server.manage", `{"servers":["files"]}`, standing, "standing_unsupported"},
-		"assign nebartva":        {"ilekun.profile.assign", `{"identities":["orbit"],"servers":["nebartva"]}`, agentHour, "capability_invalid"},
-		"assign missing server":  {"ilekun.profile.assign", `{"identities":["orbit"],"servers":["docs"]}`, agentHour, "capability_invalid"},
+		"assign nebartva":        {"ilekun.profile.assign", `{"identities":["agent-b"],"servers":["nebartva"]}`, agentHour, "capability_invalid"},
+		"assign missing server":  {"ilekun.profile.assign", `{"identities":["agent-b"],"servers":["docs"]}`, agentHour, "capability_invalid"},
 		"assign no identities":   {"ilekun.profile.assign", `{"servers":["files"]}`, agentHour, "capability_invalid"},
-		"assign no servers":      {"ilekun.profile.assign", `{"identities":["orbit"]}`, agentHour, "capability_invalid"},
+		"assign no servers":      {"ilekun.profile.assign", `{"identities":["agent-b"]}`, agentHour, "capability_invalid"},
 		"assign missing token":   {"ilekun.profile.assign", `{"identities":["ilekun.desk"],"servers":["files"]}`, agentHour, "capability_invalid"},
 		"assign missing profile": {"ilekun.profile.assign", `{"identities":["vega@new"],"servers":["files"]}`, agentHour, "capability_invalid"},
-		"assign malformed":       {"ilekun.profile.assign", `{"identities":["Orbit!"],"servers":["files"]}`, agentHour, "capability_invalid"},
+		"assign malformed":       {"ilekun.profile.assign", `{"identities":["Agent-B!"],"servers":["files"]}`, agentHour, "capability_invalid"},
 		"assign gateway":         {"ilekun.profile.assign", `{"identities":["ilekun.gateway"],"servers":["files"]}`, agentHour, "capability_invalid"},
 		"create existing token":  {"ilekun.profile.create", `{"identities":["ilekun.laptop"]}`, agentHour, "capability_invalid"},
-		"create known agent":     {"ilekun.profile.create", `{"identities":["orbit"]}`, agentHour, "capability_invalid"},
-		"create existing prof":   {"ilekun.profile.create", `{"identities":["vega@binder"]}`, agentHour, "capability_invalid"},
+		"create known agent":     {"ilekun.profile.create", `{"identities":["agent-b"]}`, agentHour, "capability_invalid"},
+		"create existing prof":   {"ilekun.profile.create", `{"identities":["vega@notes"]}`, agentHour, "capability_invalid"},
 		"create orphan profile":  {"ilekun.profile.create", `{"identities":["ilekun.desk@ci"]}`, agentHour, "capability_invalid"},
 		"create one existing":    {"ilekun.profile.create", `{"identities":["ilekun.desk","ilekun.laptop"]}`, agentHour, "capability_invalid"},
 		"create with servers":    {"ilekun.profile.create", `{"identities":["ilekun.desk"],"servers":["files"]}`, agentHour, "capability_invalid"},
@@ -341,10 +341,10 @@ func TestValidationRejectsManagementCapabilities(t *testing.T) {
 		"manage id missing":      {"ilekun.profile.manage", `{"identities":["ilekun.desk"]}`, agentHour, "capability_invalid"},
 		"manage id unnamed":      {"ilekun.profile.manage", `{"identities":["nova"]}`, agentHour, "capability_invalid"},
 		"manage id no profile":   {"ilekun.profile.manage", `{"identities":["vega@new"]}`, agentHour, "capability_invalid"},
-		"manage id repeated":     {"ilekun.profile.manage", `{"identities":["orbit","orbit"]}`, agentHour, "capability_invalid"},
-		"manage id standing":     {"ilekun.profile.manage", `{"identities":["orbit"]}`, standing, "standing_unsupported"},
+		"manage id repeated":     {"ilekun.profile.manage", `{"identities":["agent-b","agent-b"]}`, agentHour, "capability_invalid"},
+		"manage id standing":     {"ilekun.profile.manage", `{"identities":["agent-b"]}`, standing, "standing_unsupported"},
 	} {
-		got := callValidation(t, handler, testCallbackToken, validationBody("orbit", test.capType, test.payload, test.requested))
+		got := callValidation(t, handler, testCallbackToken, validationBody("agent-b", test.capType, test.payload, test.requested))
 		if got.status != http.StatusOK || got.response.Valid || got.response.RejectionCode != test.code {
 			t.Errorf("%s: %d %s", name, got.status, got.raw)
 		}
@@ -364,19 +364,19 @@ func TestValidationManagementCapabilities(t *testing.T) {
 		{"ilekun.server.install", `{"servers":[{"server":"docs","url":"https://docs.example/mcp"},{"server":"weather","url":"http://127.0.0.1:8080/mcp"}]}`, "",
 			[]string{"Install 2 servers", `"docs" at https://docs.example/mcp`, `"weather" at http://127.0.0.1:8080/mcp`}},
 		{"ilekun.server.manage", `{"servers":["files"]}`, `{"servers":["files"]}`, []string{"Team files", `"files" (Team files)`, "remove"}},
-		{"ilekun.server.manage", `{"servers":["gostore","open","local"]}`, `{"servers":["gostore","open","local"]}`, []string{"3 servers", `"gostore" (Doc Store)`, `"open"`, `"local"`}},
-		{"ilekun.profile.assign", `{"servers":["files","ilekun"],"identities":["vega","ilekun.laptop","vega@binder","nova"]}`,
-			`{"identities":["vega","ilekun.laptop","vega@binder","nova"],"servers":["files","ilekun"]}`,
-			[]string{`"files" (Team files)`, `"ilekun" (Ilekun management)`, "agent vega;", "token principal ilekun.laptop", "profile vega@binder", "agent nova (not yet known to Ilekun)"}},
+		{"ilekun.server.manage", `{"servers":["inventory","open","local"]}`, `{"servers":["inventory","open","local"]}`, []string{"3 servers", `"inventory" (Doc Store)`, `"open"`, `"local"`}},
+		{"ilekun.profile.assign", `{"servers":["files","ilekun"],"identities":["vega","ilekun.laptop","vega@notes","nova"]}`,
+			`{"identities":["vega","ilekun.laptop","vega@notes","nova"],"servers":["files","ilekun"]}`,
+			[]string{`"files" (Team files)`, `"ilekun" (Ilekun management)`, "agent vega;", "token principal ilekun.laptop", "profile vega@notes", "agent nova (not yet known to Ilekun)"}},
 		{"ilekun.profile.create", `{"identities":["ilekun.desk","vega@new","nova","vega"]}`, `{"identities":["ilekun.desk","vega@new","nova","vega"]}`,
-			[]string{"token principal ilekun.desk", "profile vega@new", "agent nova", "agent vega", "returned to orbit once"}},
+			[]string{"token principal ilekun.desk", "profile vega@new", "agent nova", "agent vega", "returned to agent-b once"}},
 		// A new token principal and a profile of it, in one grant.
 		{"ilekun.profile.create", `{"identities":["ilekun.desk@ci","ilekun.desk"]}`, `{"identities":["ilekun.desk@ci","ilekun.desk"]}`,
 			[]string{"profile ilekun.desk@ci", "token principal ilekun.desk"}},
-		{"ilekun.profile.manage", `{"identities":["ilekun.laptop","vega@binder","orbit","vega"]}`, `{"identities":["ilekun.laptop","vega@binder","orbit","vega"]}`,
-			[]string{"token principal ilekun.laptop", "profile vega@binder", "agent orbit", "agent vega", "revokes the old one"}},
+		{"ilekun.profile.manage", `{"identities":["ilekun.laptop","vega@notes","agent-b","vega"]}`, `{"identities":["ilekun.laptop","vega@notes","agent-b","vega"]}`,
+			[]string{"token principal ilekun.laptop", "profile vega@notes", "agent agent-b", "agent vega", "revokes the old one"}},
 	} {
-		got := callValidation(t, handler, testCallbackToken, validationBody("orbit", test.capType, test.payload, agentHour))
+		got := callValidation(t, handler, testCallbackToken, validationBody("agent-b", test.capType, test.payload, agentHour))
 		checkAcceptable(t, got.response, agentHour)
 		if got.response.CanonicalType != test.capType || (test.canonical != "" && string(got.response.CanonicalPayload) != test.canonical) {
 			t.Fatalf("%s canonical=%s", test.payload, got.response.CanonicalPayload)
@@ -394,14 +394,14 @@ func TestValidationManagementCapabilities(t *testing.T) {
 		}
 	}
 	// Every target is in the additional data too.
-	got := callValidation(t, handler, testCallbackToken, validationBody("orbit", "ilekun.profile.assign", `{"identities":["orbit","ilekun.laptop"],"servers":["files","ilekun"]}`, sessionHour))
+	got := callValidation(t, handler, testCallbackToken, validationBody("agent-b", "ilekun.profile.assign", `{"identities":["agent-b","ilekun.laptop"],"servers":["files","ilekun"]}`, sessionHour))
 	var details managementDetails
 	decodeInto(t, got.response.AdditionalData, &details)
 	if len(details.Servers) != 2 || details.Servers[0] != (target{Alias: "files", DisplayName: "Team files", Kind: "granted", Enabled: true}) || details.Servers[1].Kind != "builtin" ||
-		len(details.Identities) != 2 || details.Identities[0].ID != "orbit" || details.Identities[1].Kind != "token" {
+		len(details.Identities) != 2 || details.Identities[0].ID != "agent-b" || details.Identities[1].Kind != "token" {
 		t.Fatalf("additional data=%s", got.response.AdditionalData)
 	}
-	got = callValidation(t, handler, testCallbackToken, validationBody("orbit", "ilekun.server.install", `{"servers":[{"server":"docs","url":"`+long+`"}]}`, agentHour))
+	got = callValidation(t, handler, testCallbackToken, validationBody("agent-b", "ilekun.server.install", `{"servers":[{"server":"docs","url":"`+long+`"}]}`, agentHour))
 	decodeInto(t, got.response.AdditionalData, &details)
 	if len(details.Servers) != 1 || details.Servers[0] != (target{Alias: "docs", DisplayName: "docs", Kind: "new", URL: long}) {
 		t.Fatalf("install additional data=%s", got.response.AdditionalData)
@@ -409,16 +409,16 @@ func TestValidationManagementCapabilities(t *testing.T) {
 
 	// Read grants may be standing, for agents and token principals.
 	for _, requested := range []string{sessionHour, standing} {
-		got = callValidation(t, handler, testCallbackToken, validationBody("orbit", "ilekun.read", `{"resource":"ilekun"}`, requested))
+		got = callValidation(t, handler, testCallbackToken, validationBody("agent-b", "ilekun.read", `{"resource":"ilekun"}`, requested))
 		checkAcceptable(t, got.response, requested)
 		if string(got.response.CanonicalPayload) != `{"resource":"ilekun"}` || !strings.Contains(got.response.Display.Summary, "can't change anything") {
 			t.Fatalf("read: %s", got.raw)
 		}
 	}
-	got = callValidation(t, handler, testCallbackToken, validationBody("ilekun.clover-laptop", "ilekun.read", `{"resource":"ilekun"}`, standing))
+	got = callValidation(t, handler, testCallbackToken, validationBody("ilekun.dev-laptop", "ilekun.read", `{"resource":"ilekun"}`, standing))
 	checkAcceptable(t, got.response, standing)
 	// Token principals ask with agent scope, as for every grant.
-	got = callValidation(t, handler, testCallbackToken, validationBody("ilekun.clover-laptop", "ilekun.server.manage", `{"servers":["files"]}`, sessionHour))
+	got = callValidation(t, handler, testCallbackToken, validationBody("ilekun.dev-laptop", "ilekun.server.manage", `{"servers":["files"]}`, sessionHour))
 	if got.response.Valid || got.response.RejectionCode != "scope_unsupported" {
 		t.Fatalf("token principal session scope: %s", got.raw)
 	}
@@ -427,7 +427,7 @@ func TestValidationManagementCapabilities(t *testing.T) {
 func TestValidationIdentityCatalogFailure(t *testing.T) {
 	cat := testCatalog()
 	handler := newTestClient(t, callbackAuthority).ValidationHandler(&failingIdentities{cat})
-	got := callValidation(t, handler, testCallbackToken, validationBody("orbit", "ilekun.profile.manage", `{"identities":["orbit"]}`, agentHour))
+	got := callValidation(t, handler, testCallbackToken, validationBody("agent-b", "ilekun.profile.manage", `{"identities":["agent-b"]}`, agentHour))
 	if got.status != http.StatusServiceUnavailable || strings.Contains(got.raw, "database") {
 		t.Fatalf("identity lookup failure: %d %s", got.status, got.raw)
 	}
@@ -452,7 +452,7 @@ func TestBounded(t *testing.T) {
 	handler := newTestClient(t, callbackAuthority).ValidationHandler(&fakeCatalog{servers: map[string]core.Server{
 		"files": {Alias: "files", DisplayName: strings.Repeat("Ä", 400), Kind: core.KindGranted},
 	}})
-	got := callValidation(t, handler, testCallbackToken, validationBody("orbit", "ilekun.server", `{"server":"files","access":"read"}`, sessionHour))
+	got := callValidation(t, handler, testCallbackToken, validationBody("agent-b", "ilekun.server", `{"server":"files","access":"read"}`, sessionHour))
 	checkAcceptable(t, got.response, sessionHour)
 	if !bytes.HasSuffix([]byte(got.response.Display.Title), []byte("…")) {
 		t.Fatalf("title not shortened: %q", got.response.Display.Title)

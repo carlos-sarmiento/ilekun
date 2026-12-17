@@ -83,11 +83,11 @@ func CheckDiscovery(httpMethod string, body []byte) error {
 // Principal is an authenticated MCP caller.
 type Principal struct {
 	Kind PrincipalKind
-	// ID is the Nebartva agent ID: "orbit" for an agent, "ilekun.<name>" for a
+	// ID is the Nebartva agent ID: "agent-b" for an agent, "ilekun.<name>" for a
 	// token principal. Assignments, sessions and tasks key on it.
 	ID string
-	// RuntimeID is the verified runtime ("agent-host" for agent-harness agents,
-	// "ilekun" for token principals).
+	// RuntimeID is the verified runtime (for example "agent-runtime" for an
+	// agent's runtime, "ilekun" for token principals).
 	RuntimeID string
 	// TokenID identifies the bearer token a token principal used. It is the
 	// principal's Nebartva session ID. Empty for agents.

@@ -154,7 +154,7 @@ func answeringUpstream(t *testing.T, alias string, status int, body string) (*en
 	})
 	e.cat.SetServer(core.Server{Description: "Refusing.", Alias: alias, DisplayName: alias, Kind: core.KindOpen,
 		Transport: core.TransportHTTP, URL: hs.URL, Generation: "auto", Isolation: "shared", Enabled: true, Revision: 1})
-	tok, p := e.principal("orbit")
+	tok, p := e.principal("agent-b")
 	e.cat.Assign(p.ID, alias)
 	return e, e.connect(tok, "", nil)
 }

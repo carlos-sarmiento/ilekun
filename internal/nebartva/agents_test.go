@@ -21,18 +21,18 @@ func TestListAgents(t *testing.T) {
 		want       []core.Agent
 		wantErr    error
 	}{
-		{"listed", `{"agents":[{"id":"zed","enabled":false},{"id":"orbit","enabled":true}]}`, 200,
-			[]core.Agent{{ID: "orbit", Enabled: true}, {ID: "zed", Enabled: false}}, nil},
+		{"listed", `{"agents":[{"id":"zed","enabled":false},{"id":"agent-b","enabled":true}]}`, 200,
+			[]core.Agent{{ID: "agent-b", Enabled: true}, {ID: "zed", Enabled: false}}, nil},
 		{"empty", `{"agents":[]}`, 200, []core.Agent{}, nil},
 		{"not permitted", `{"error":{"code":"agent_list_not_permitted","message":"This service is not permitted to list agents."}}`, 403, nil, ErrAgentListNotPermitted},
 		{"bad token", `{"error":{"code":"service_token_invalid","message":"m"}}`, 401, nil, core.ErrNebartvaUnavailable},
 		{"outage", `{"error":{"code":"authority_unavailable","message":"m"}}`, 503, nil, core.ErrNebartvaUnavailable},
 		{"unexpected status", ``, 500, nil, core.ErrNebartvaUnavailable},
 		{"redirect", ``, 302, nil, core.ErrNebartvaUnavailable},
-		{"unknown field", `{"agents":[{"id":"orbit","enabled":true,"keys":1}]}`, 200, nil, core.ErrNebartvaUnavailable},
+		{"unknown field", `{"agents":[{"id":"agent-b","enabled":true,"keys":1}]}`, 200, nil, core.ErrNebartvaUnavailable},
 		{"missing list", `{}`, 200, nil, core.ErrNebartvaUnavailable},
 		{"invalid id", `{"agents":[{"id":"Bad ID","enabled":true}]}`, 200, nil, core.ErrNebartvaUnavailable},
-		{"issuer principal", `{"agents":[{"id":"ilekun.cobalt","enabled":true}]}`, 200, nil, core.ErrNebartvaUnavailable},
+		{"issuer principal", `{"agents":[{"id":"ilekun.workstation","enabled":true}]}`, 200, nil, core.ErrNebartvaUnavailable},
 		{"trailing", `{"agents":[]}{}`, 200, nil, core.ErrNebartvaUnavailable},
 		{"oversize", strings.Repeat(" ", maxAgentListBytes+1), 200, nil, core.ErrNebartvaUnavailable},
 	} {

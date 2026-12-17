@@ -15,7 +15,7 @@ PORT, CERT, KEY, TOKEN = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
 AGENTS = [
     {"id": "hazel", "enabled": True},
     {"id": "kappa", "enabled": True},
-    {"id": "orbit", "enabled": True},
+    {"id": "agent-b", "enabled": True},
 ]
 
 

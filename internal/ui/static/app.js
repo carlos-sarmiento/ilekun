@@ -19,6 +19,11 @@
       toggle(form);
       return;
     }
+    if (form.hasAttribute("data-grant-toggle")) {
+      event.preventDefault();
+      toggleToolGrant(form);
+      return;
+    }
     var busy = form.querySelector("button[data-busy]");
     if (busy) {
       // Let the submission start before disabling the button.
@@ -60,6 +65,84 @@
       window.alert("Could not change the assignment: " + err.message);
     }).finally(function () {
       button.disabled = false;
+    });
+  }
+
+  // Tool grants matrix: like an assignment toggle, but a tool has at most
+  // one grant, so ticking one cell clears the rest of its row.
+  function toggleToolGrant(form) {
+    var row = form.closest("tr");
+    var tool = row.getAttribute("data-tool");
+    var input = form.querySelector('input[name^="grant:"]');
+    var buttons = row.querySelectorAll("button.toggle");
+    var alias = location.pathname.split("/")[2];
+    buttons.forEach(function (b) { b.disabled = true; });
+    fetch("/api/servers/" + encodeURIComponent(alias) + "/tool-grants", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", "X-Ilekun-CSRF": csrf },
+      body: JSON.stringify({ tool: tool, grant: input.value, read_only: row.getAttribute("data-read-only") === "1" })
+    }).then(function (response) {
+      return response.json().then(function (body) {
+        if (!response.ok) {
+          throw new Error(body.error || "request failed");
+        }
+        return body;
+      });
+    }).then(function (body) {
+      var before = row.getAttribute("data-needs");
+      row.querySelectorAll("form[data-grant-toggle]").forEach(function (f) {
+        var b = f.querySelector("button");
+        var grant = b.getAttribute("data-grant");
+        var on = grant === body.assigned;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+        b.title = on ? "Take " + grant + " from " + tool : "Give " + tool + " " + grant;
+        f.querySelector('input[name^="grant:"]').value = on ? "" : grant;
+      });
+      var note = row.querySelector("[data-needs-note]");
+      if (note) {
+        note.textContent = (body.assigned ? "needs " : "default: needs ") + body.needs;
+      }
+      row.setAttribute("data-needs", body.needs);
+      // The column counts cover listed tools only.
+      if (!row.classList.contains("stale")) {
+        bumpCount(before, -1);
+        bumpCount(body.needs, 1);
+      }
+    }).catch(function (err) {
+      window.alert("Could not change the tool's grant: " + err.message);
+    }).finally(function () {
+      buttons.forEach(function (b) { b.disabled = false; });
+    });
+  }
+
+  function bumpCount(grant, by) {
+    var count = grant && document.querySelector('[data-count="' + grant + '"]');
+    if (count) {
+      var n = Number(count.getAttribute("data-n")) + by;
+      count.setAttribute("data-n", String(n));
+      count.textContent = n + (n === 1 ? " tool" : " tools");
+    }
+  }
+
+  var grantFilter = document.querySelector("[data-grant-filter]");
+  if (grantFilter) {
+    var grantRows = Array.prototype.slice.call(document.querySelectorAll("#grant-matrix tbody tr[data-tool]"));
+    var grantCount = document.querySelector("[data-grant-count]");
+    grantFilter.addEventListener("input", function () {
+      var q = grantFilter.value.trim().toLowerCase();
+      var shown = 0;
+      grantRows.forEach(function (r) {
+        var on = !q || (r.getAttribute("data-search") || "").toLowerCase().indexOf(q) !== -1;
+        r.hidden = !on;
+        if (on) { shown++; }
+      });
+      grantCount.textContent = q ? shown + " of " + grantRows.length + " tools" : grantRows.length + " tools";
+    });
+    // The filter shares the add-grant form; Enter in it must not submit.
+    grantFilter.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") { event.preventDefault(); }
     });
   }
 

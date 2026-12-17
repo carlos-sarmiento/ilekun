@@ -297,7 +297,7 @@ func (a *Auth) Authenticate(ctx context.Context, r *http.Request, body []byte, c
 		p, found = a.tokens[tok]
 	} else if v := r.Header.Get("Nebartva-Request"); v != "" {
 		if id, ok := strings.CutPrefix(v, "agent:"); ok && id != "" && !a.disabled[id] {
-			p = core.Principal{Kind: core.PrincipalAgent, ID: id, RuntimeID: "agent-host"}
+			p = core.Principal{Kind: core.PrincipalAgent, ID: id, RuntimeID: "agent-runtime"}
 			attestation = v
 			found = true
 		}

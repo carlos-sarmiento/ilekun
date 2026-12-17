@@ -17,13 +17,13 @@ func TestTransferSignerPreservesTokenPrincipalAndDigestBinding(t *testing.T) {
 	in := core.Inbound{Principal: tokenPrincipal}
 	path := "/mcp/transfers/12345678-1234-1234-1234-123456789abc/chunks/0"
 	digest := filetransfers.Digest([]byte{0, 255, 1})
-	token, expiry, err := client.SignHTTPTransfer(context.Background(), in, "gostore", "PUT", path, "application/octet-stream", digest, "chunk-0")
+	token, expiry, err := client.SignHTTPTransfer(context.Background(), in, "inventory", "PUT", path, "application/octet-stream", digest, "chunk-0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var claims mint.RequestAttestationClaims
 	decodeInto(t, verifyToken(t, token, client.PublicKey(), mint.RequestAttestationType), &claims)
-	if claims.ServiceID != "gostore" || claims.Request.BodySHA256 != digest || claims.Request.PathQuery != path || claims.Request.Method != "PUT" || claims.Request.Headers["content-type"] != "application/octet-stream" || claims.Request.Headers["idempotency-key"] != "chunk-0" || claims.Request.IdempotencyKey != "chunk-0" || claims.ExpiresAt != expiry || claims.ExpiresAt-claims.IssuedAt != 30 {
+	if claims.ServiceID != "inventory" || claims.Request.BodySHA256 != digest || claims.Request.PathQuery != path || claims.Request.Method != "PUT" || claims.Request.Headers["content-type"] != "application/octet-stream" || claims.Request.Headers["idempotency-key"] != "chunk-0" || claims.Request.IdempotencyKey != "chunk-0" || claims.ExpiresAt != expiry || claims.ExpiresAt-claims.IssuedAt != 30 {
 		t.Fatal("signed binding or lifetime changed")
 	}
 	var local mint.LocalSessionClaims
@@ -31,7 +31,7 @@ func TestTransferSignerPreservesTokenPrincipalAndDigestBinding(t *testing.T) {
 	if local.AgentID != tokenPrincipal.ID || local.SessionID != tokenPrincipal.TokenID || local.RuntimeID != tokenPrincipal.RuntimeID {
 		t.Fatal("token principal/session changed")
 	}
-	next, _, err := client.SignHTTPTransfer(context.Background(), in, "gostore", "PUT", path, "application/octet-stream", digest, "chunk-0")
+	next, _, err := client.SignHTTPTransfer(context.Background(), in, "inventory", "PUT", path, "application/octet-stream", digest, "chunk-0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,19 +68,19 @@ func TestTransferSignerRejectsUnknownPrincipalsAndUnsafeBindings(t *testing.T) {
 		{"PUT", path, strings.Repeat("0", 64), ""},
 		{"PUT", path, filetransfers.Digest(nil), strings.Repeat("x", 257)},
 	} {
-		if _, _, err := client.SignHTTPTransfer(context.Background(), core.Inbound{Principal: tokenPrincipal}, "gostore", bad.method, bad.path, "application/octet-stream", bad.digest, bad.key); err == nil {
+		if _, _, err := client.SignHTTPTransfer(context.Background(), core.Inbound{Principal: tokenPrincipal}, "inventory", bad.method, bad.path, "application/octet-stream", bad.digest, bad.key); err == nil {
 			t.Fatal("unsafe binding signed")
 		}
 	}
-	if _, _, err := client.SignHTTPTransfer(context.Background(), core.Inbound{Principal: client.GatewayPrincipal()}, "gostore", "GET", path, "application/octet-stream", filetransfers.Digest(nil), ""); err == nil {
+	if _, _, err := client.SignHTTPTransfer(context.Background(), core.Inbound{Principal: client.GatewayPrincipal()}, "inventory", "GET", path, "application/octet-stream", filetransfers.Digest(nil), ""); err == nil {
 		t.Fatal("gateway got file signature")
 	}
 	in := agentInbound(t, client)
-	if _, _, err := client.SignHTTPTransfer(context.Background(), in, "gostore", "GET", path, "application/octet-stream", filetransfers.Digest(nil), ""); err != nil {
+	if _, _, err := client.SignHTTPTransfer(context.Background(), in, "inventory", "GET", path, "application/octet-stream", filetransfers.Digest(nil), ""); err != nil {
 		t.Fatal(err)
 	}
 	in.Attestation = "unverified"
-	if _, _, err := client.SignHTTPTransfer(context.Background(), in, "gostore", "GET", path, "application/octet-stream", filetransfers.Digest(nil), ""); err == nil {
+	if _, _, err := client.SignHTTPTransfer(context.Background(), in, "inventory", "GET", path, "application/octet-stream", filetransfers.Digest(nil), ""); err == nil {
 		t.Fatal("unverified agent signed")
 	}
 }

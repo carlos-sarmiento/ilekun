@@ -38,7 +38,7 @@ token instead has the fixed header `{"alg":"EdDSA"}`.
 
 An ordinary agent ID matches `^[a-z0-9][a-z0-9_-]{0,63}$`. A principal issuer
 signs for agent IDs made of its configured `agent_id_prefix` and a suffix of
-1 to 64 characters of `[a-z0-9-]`, for example `ilekun.clover-laptop`.
+1 to 64 characters of `[a-z0-9-]`, for example `ilekun.dev-laptop`.
 
 Such IDs are verified only against the issuer's keys and never against the
 agent registry. Local and approval assertions for them must carry the

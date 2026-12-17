@@ -59,19 +59,19 @@ func TestPublicDescriptionAndAccessAssignments(t *testing.T) {
 			t.Fatal("invalid description accepted")
 		}
 	}
-	if _, err := f.s.AddProfile(ctx, "fossil", "hooks", ""); err != nil {
+	if _, err := f.s.AddProfile(ctx, "agent-a", "hooks", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.AddProfile(ctx, "fossil-other", "hooks", ""); err != nil {
+	if _, err := f.s.AddProfile(ctx, "agent-a-other", "hooks", ""); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"fossil", "fossil@hooks", "fossilx", "fossil-other@hooks"} {
+	for _, key := range []string{"agent-a", "agent-a@hooks", "agent-ax", "agent-a-other@hooks"} {
 		if _, err := f.s.Assign(ctx, key, BuiltinAccess); err != nil {
 			t.Fatal(err)
 		}
 	}
-	keys, err := f.s.CatalogsAssigned(ctx, "fossil", BuiltinAccess)
-	if err != nil || len(keys) != 2 || keys[0] != "fossil" || keys[1] != "fossil@hooks" {
+	keys, err := f.s.CatalogsAssigned(ctx, "agent-a", BuiltinAccess)
+	if err != nil || len(keys) != 2 || keys[0] != "agent-a" || keys[1] != "agent-a@hooks" {
 		t.Fatalf("imprecise principal match: %v %v", keys, err)
 	}
 	if _, err := f.s.CreateServer(ctx, core.Server{Description: "Test MCP server.", Alias: BuiltinAccess, Kind: core.KindOpen, Transport: core.TransportHTTP, URL: "https://example.test"}); err == nil {

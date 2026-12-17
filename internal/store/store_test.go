@@ -481,11 +481,11 @@ func TestCredentials(t *testing.T) {
 
 func TestTokenPrincipals(t *testing.T) {
 	f := newFixture(t)
-	p, token, err := f.s.CreateTokenPrincipal(ctx, "clover-laptop")
+	p, token, err := f.s.CreateTokenPrincipal(ctx, "dev-laptop")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.ID != "ilekun.clover-laptop" || !p.Enabled || p.ActiveToken == nil {
+	if p.ID != "ilekun.dev-laptop" || !p.Enabled || p.ActiveToken == nil {
 		t.Fatalf("principal: %+v", p)
 	}
 	if len(token) != 47 || !strings.HasPrefix(token, "ilk_") || !wellFormedToken(token) {
@@ -499,7 +499,7 @@ func TestTokenPrincipals(t *testing.T) {
 	}
 
 	got, ok, err := f.s.ResolveToken(ctx, token)
-	want := core.Principal{Kind: core.PrincipalToken, ID: "ilekun.clover-laptop", RuntimeID: "ilekun", TokenID: p.ActiveToken.ID}
+	want := core.Principal{Kind: core.PrincipalToken, ID: "ilekun.dev-laptop", RuntimeID: "ilekun", TokenID: p.ActiveToken.ID}
 	if err != nil || !ok || got != want {
 		t.Fatalf("resolve: %+v %v %v", got, ok, err)
 	}
@@ -513,7 +513,7 @@ func TestTokenPrincipals(t *testing.T) {
 		t.Fatal("resolved unknown token")
 	}
 
-	if _, _, err := f.s.CreateTokenPrincipal(ctx, "clover-laptop"); !errors.Is(err, ErrConflict) {
+	if _, _, err := f.s.CreateTokenPrincipal(ctx, "dev-laptop"); !errors.Is(err, ErrConflict) {
 		t.Fatalf("duplicate: %v", err)
 	}
 	var ve *ValidationError
@@ -529,7 +529,7 @@ func TestTokenPrincipals(t *testing.T) {
 	// Rotation revokes the old token, ends its sessions and emits a change.
 	f.s.CreateSession(ctx, core.Session{ID: "s1", PrincipalID: p.ID, TokenID: p.ActiveToken.ID})
 	f.rec.take()
-	newTok, info, err := f.s.RotateToken(ctx, "clover-laptop")
+	newTok, info, err := f.s.RotateToken(ctx, "dev-laptop")
 	if err != nil || newTok == token || info.ID == p.ActiveToken.ID {
 		t.Fatalf("rotate: %v", err)
 	}
@@ -545,13 +545,13 @@ func TestTokenPrincipals(t *testing.T) {
 	if c := f.rec.take(); len(c) != 1 || c[0] != (core.Change{Kind: core.ChangePrincipal, PrincipalID: p.ID, TokenID: p.ActiveToken.ID}) {
 		t.Fatalf("rotate changes: %+v", c)
 	}
-	listed, _, _ := f.s.GetTokenPrincipal(ctx, "clover-laptop")
+	listed, _, _ := f.s.GetTokenPrincipal(ctx, "dev-laptop")
 	if listed.ActiveToken == nil || listed.ActiveToken.ID != info.ID {
 		t.Fatalf("listed active token: %+v", listed.ActiveToken)
 	}
 
 	// Revocation leaves no active token.
-	revoked, err := f.s.RevokeToken(ctx, "clover-laptop")
+	revoked, err := f.s.RevokeToken(ctx, "dev-laptop")
 	if err != nil || !revoked {
 		t.Fatalf("revoke: %v %v", revoked, err)
 	}
@@ -561,10 +561,10 @@ func TestTokenPrincipals(t *testing.T) {
 	if c := f.rec.take(); len(c) != 1 || c[0].TokenID != info.ID {
 		t.Fatalf("revoke changes: %+v", c)
 	}
-	if again, _ := f.s.RevokeToken(ctx, "clover-laptop"); again {
+	if again, _ := f.s.RevokeToken(ctx, "dev-laptop"); again {
 		t.Fatal("second revoke reported a token")
 	}
-	listed, _, _ = f.s.GetTokenPrincipal(ctx, "clover-laptop")
+	listed, _, _ = f.s.GetTokenPrincipal(ctx, "dev-laptop")
 	if listed.ActiveToken != nil {
 		t.Fatal("revoked token still listed active")
 	}
@@ -576,10 +576,10 @@ func TestTokenPrincipals(t *testing.T) {
 	}
 
 	// Disabling ends access; enabling restores it.
-	tok3, _, _ := f.s.RotateToken(ctx, "clover-laptop")
+	tok3, _, _ := f.s.RotateToken(ctx, "dev-laptop")
 	f.s.CreateSession(ctx, core.Session{ID: "s2", PrincipalID: p.ID, TokenID: "x"})
 	f.rec.take()
-	if err := f.s.SetPrincipalEnabled(ctx, "clover-laptop", false); err != nil {
+	if err := f.s.SetPrincipalEnabled(ctx, "dev-laptop", false); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok, _ := f.s.ResolveToken(ctx, tok3); ok {
@@ -591,7 +591,7 @@ func TestTokenPrincipals(t *testing.T) {
 	if c := f.rec.take(); len(c) != 1 || c[0] != (core.Change{Kind: core.ChangePrincipal, PrincipalID: p.ID}) {
 		t.Fatalf("disable changes: %+v", c)
 	}
-	if err := f.s.SetPrincipalEnabled(ctx, "clover-laptop", true); err != nil {
+	if err := f.s.SetPrincipalEnabled(ctx, "dev-laptop", true); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok, _ := f.s.ResolveToken(ctx, tok3); !ok {
@@ -620,7 +620,7 @@ func TestAgentFootprints(t *testing.T) {
 	}
 	// A profile, an assignment of the agent itself, and an assignment of one
 	// of its profiles each count, and only agent IDs appear.
-	if _, err := f.s.AddProfile(ctx, "orbit", "hooks", ""); err != nil {
+	if _, err := f.s.AddProfile(ctx, "agent-b", "hooks", ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.s.Assign(ctx, "auden", "web"); err != nil {
@@ -642,15 +642,15 @@ func TestAgentFootprints(t *testing.T) {
 VALUES ('s1', 'zed', '', '', '', '{}', '', ?, ?)`, ms(f.clock.Now()), ms(f.clock.Now())); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"auden", "orbit", "vega", "zed"}
+	want := []string{"agent-b", "auden", "vega", "zed"}
 	if found, _ := f.s.AgentFootprints(ctx); !slices.Equal(found, want) {
 		t.Fatalf("footprints: %+v, want %+v", found, want)
 	}
 	// Deleting an agent clears its state, so its footprint goes.
-	if ok, _ := f.s.DeletePrincipal(ctx, "orbit"); !ok {
+	if ok, _ := f.s.DeletePrincipal(ctx, "agent-b"); !ok {
 		t.Fatal("delete of an agent with state failed")
 	}
-	if found, _ := f.s.AgentFootprints(ctx); slices.Contains(found, "orbit") {
+	if found, _ := f.s.AgentFootprints(ctx); slices.Contains(found, "agent-b") {
 		t.Fatalf("footprint survived the delete: %+v", found)
 	}
 	// An agent Nebartva registers but Ilekun holds nothing for has no state
@@ -667,7 +667,7 @@ func TestKnownAgentsMigrationDropped(t *testing.T) {
 	t.Cleanup(func() { migrations = saved })
 	migrations = saved[:9]
 	f := newFixture(t)
-	if _, err := f.s.db.Exec(`INSERT INTO known_agents (id, note, added_at) VALUES ('orbit', 'listed by hand', ?)`, ms(f.clock.Now())); err != nil {
+	if _, err := f.s.db.Exec(`INSERT INTO known_agents (id, note, added_at) VALUES ('agent-b', 'listed by hand', ?)`, ms(f.clock.Now())); err != nil {
 		t.Fatal(err)
 	}
 	// A schema-9 server row, written directly: CreateServer writes today's
@@ -677,10 +677,10 @@ nebartva_service, generation, isolation, enabled, revision, created_at, updated_
 VALUES ('id1', 'web', 'web', 'open', 'http', 'https://mcp.example/web', '[]', '{}', '{}', '{}', '', 'auto', 'shared', 1, 1, 0, 0)`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.AddProfile(ctx, "orbit", "hooks", ""); err != nil {
+	if _, err := f.s.AddProfile(ctx, "agent-b", "hooks", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.Assign(ctx, "orbit@hooks", "web"); err != nil {
+	if _, err := f.s.Assign(ctx, "agent-b@hooks", "web"); err != nil {
 		t.Fatal(err)
 	}
 	f.s.Close()
@@ -694,10 +694,10 @@ VALUES ('id1', 'web', 'web', 'open', 'http', 'https://mcp.example/web', '[]', '{
 		t.Fatalf("known_agents survived: %d %v", n, err)
 	}
 	// The agent's state survives, and is still found as a footprint.
-	if list, err := s.ListAssignments(ctx, "orbit@hooks"); err != nil || len(list) != 1 {
+	if list, err := s.ListAssignments(ctx, "agent-b@hooks"); err != nil || len(list) != 1 {
 		t.Fatalf("assignment lost in the migration: %+v %v", list, err)
 	}
-	if found, _ := s.AgentFootprints(ctx); !slices.Equal(found, []string{"orbit"}) {
+	if found, _ := s.AgentFootprints(ctx); !slices.Equal(found, []string{"agent-b"}) {
 		t.Fatalf("footprints after the migration: %+v", found)
 	}
 }
@@ -706,30 +706,30 @@ func TestAssignmentsAndCatalog(t *testing.T) {
 	f := newFixture(t)
 	f.s.CreateServer(ctx, httpServer("web"))
 	f.s.CreateServer(ctx, stdioServer("st"))
-	f.s.CreateTokenPrincipal(ctx, "cobalt")
+	f.s.CreateTokenPrincipal(ctx, "workstation")
 	f.rec.take()
 
-	added, err := f.s.Assign(ctx, "orbit", "web")
+	added, err := f.s.Assign(ctx, "agent-b", "web")
 	if err != nil || !added {
 		t.Fatalf("assign: %v %v", added, err)
 	}
-	if again, _ := f.s.Assign(ctx, "orbit", "web"); again {
+	if again, _ := f.s.Assign(ctx, "agent-b", "web"); again {
 		t.Fatal("duplicate assignment reported new")
 	}
-	if c := f.rec.take(); len(c) != 1 || c[0] != (core.Change{Kind: core.ChangeAssignment, PrincipalID: "orbit", Alias: "web"}) {
+	if c := f.rec.take(); len(c) != 1 || c[0] != (core.Change{Kind: core.ChangeAssignment, PrincipalID: "agent-b", Alias: "web"}) {
 		t.Fatalf("assign changes: %+v", c)
 	}
-	f.s.Assign(ctx, "orbit", "st")
-	f.s.Assign(ctx, "ilekun.cobalt", "web")
-	if _, err := f.s.Assign(ctx, "ilekun.cobalt", BuiltinManage); err != nil {
+	f.s.Assign(ctx, "agent-b", "st")
+	f.s.Assign(ctx, "ilekun.workstation", "web")
+	if _, err := f.s.Assign(ctx, "ilekun.workstation", BuiltinManage); err != nil {
 		t.Fatalf("assign built-in: %v", err)
 	}
 	var ve *ValidationError
-	if _, err := f.s.Assign(ctx, "ilekun.cobalt", BuiltinNebartva); !errors.As(err, &ve) {
+	if _, err := f.s.Assign(ctx, "ilekun.workstation", BuiltinNebartva); !errors.As(err, &ve) {
 		t.Fatalf("assign nebartva: %v", err)
 	}
 	// The nebartva built-in is locked on for everyone.
-	for _, key := range []string{"orbit", "ilekun.cobalt", "orbit@binder"} {
+	for _, key := range []string{"agent-b", "ilekun.workstation", "agent-b@notes"} {
 		if _, err := f.s.Unassign(ctx, key, BuiltinNebartva); !errors.As(err, &ve) || !strings.Contains(err.Error(), "always on") {
 			t.Fatalf("unassign nebartva from %s: %v", key, err)
 		}
@@ -740,27 +740,27 @@ func TestAssignmentsAndCatalog(t *testing.T) {
 	if _, err := f.s.Assign(ctx, "Bad ID", "web"); !errors.As(err, &ve) {
 		t.Fatalf("bad agent id: %v", err)
 	}
-	if _, err := f.s.Assign(ctx, "orbit", "ghost"); !errors.Is(err, ErrNotFound) {
+	if _, err := f.s.Assign(ctx, "agent-b", "ghost"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown server: %v", err)
 	}
 	f.rec.take()
 
-	orbit := core.Principal{Kind: core.PrincipalAgent, ID: "orbit"}
-	servers, err := f.s.ServersFor(ctx, orbit)
+	agentB := core.Principal{Kind: core.PrincipalAgent, ID: "agent-b"}
+	servers, err := f.s.ServersFor(ctx, agentB)
 	if err != nil || len(servers) != 2 || servers[0].Alias != "st" || servers[1].Alias != "web" {
-		t.Fatalf("servers for orbit: %+v %v", servers, err)
+		t.Fatalf("servers for agent-b: %+v %v", servers, err)
 	}
-	codex := core.Principal{Kind: core.PrincipalToken, ID: "ilekun.cobalt"}
+	codex := core.Principal{Kind: core.PrincipalToken, ID: "ilekun.workstation"}
 	servers, _ = f.s.ServersFor(ctx, codex)
 	if len(servers) != 1 || servers[0].Alias != "web" {
 		t.Fatalf("built-ins must not appear in ServersFor: %+v", servers)
 	}
-	if ok, _ := f.s.IsAssigned(ctx, "ilekun.cobalt", BuiltinManage); !ok {
+	if ok, _ := f.s.IsAssigned(ctx, "ilekun.workstation", BuiltinManage); !ok {
 		t.Fatal("built-in assignment missing")
 	}
 
 	f.s.SetServerEnabled(ctx, "st", false)
-	servers, _ = f.s.ServersFor(ctx, orbit)
+	servers, _ = f.s.ServersFor(ctx, agentB)
 	if len(servers) != 1 || servers[0].Alias != "web" {
 		t.Fatalf("disabled server listed: %+v", servers)
 	}
@@ -769,9 +769,9 @@ func TestAssignmentsAndCatalog(t *testing.T) {
 	if len(all) != 4 {
 		t.Fatalf("all assignments: %+v", all)
 	}
-	mine, _ := f.s.ListAssignments(ctx, "orbit")
+	mine, _ := f.s.ListAssignments(ctx, "agent-b")
 	if len(mine) != 2 {
-		t.Fatalf("orbit assignments: %+v", mine)
+		t.Fatalf("agent-b assignments: %+v", mine)
 	}
 	f.rec.take()
 
@@ -780,7 +780,7 @@ func TestAssignmentsAndCatalog(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := f.rec.take()
-	want := []core.Change{{Kind: core.ChangeServer, Alias: "web"}, {Kind: core.ChangeAssignment, PrincipalID: "ilekun.cobalt", Alias: "web"}, {Kind: core.ChangeAssignment, PrincipalID: "orbit", Alias: "web"}}
+	want := []core.Change{{Kind: core.ChangeServer, Alias: "web"}, {Kind: core.ChangeAssignment, PrincipalID: "agent-b", Alias: "web"}, {Kind: core.ChangeAssignment, PrincipalID: "ilekun.workstation", Alias: "web"}}
 	if len(c) != len(want) {
 		t.Fatalf("delete changes: %+v", c)
 	}
@@ -789,18 +789,18 @@ func TestAssignmentsAndCatalog(t *testing.T) {
 			t.Fatalf("delete change %d: %+v", i, c[i])
 		}
 	}
-	if mine, _ := f.s.ListAssignments(ctx, "orbit"); len(mine) != 1 {
+	if mine, _ := f.s.ListAssignments(ctx, "agent-b"); len(mine) != 1 {
 		t.Fatalf("assignments after delete: %+v", mine)
 	}
 
-	removed, err := f.s.Unassign(ctx, "orbit", "st")
+	removed, err := f.s.Unassign(ctx, "agent-b", "st")
 	if err != nil || !removed {
 		t.Fatalf("unassign: %v %v", removed, err)
 	}
 	if c := f.rec.take(); len(c) != 1 || c[0].Kind != core.ChangeAssignment {
 		t.Fatalf("unassign changes: %+v", c)
 	}
-	if removed, _ := f.s.Unassign(ctx, "orbit", "st"); removed {
+	if removed, _ := f.s.Unassign(ctx, "agent-b", "st"); removed {
 		t.Fatal("second unassign reported removal")
 	}
 	if c := f.rec.take(); len(c) != 0 {
@@ -824,7 +824,7 @@ func TestSubscribeUnsubscribe(t *testing.T) {
 func TestSessions(t *testing.T) {
 	f := newFixture(t)
 	caps := json.RawMessage(`{"elicitation":{},"extensions":{"io.modelcontextprotocol/tasks":{}}}`)
-	sess := core.Session{ID: "sid", PrincipalID: "orbit", TokenID: "", Version: "2025-11-25", ClientInfo: json.RawMessage(`{"name":"agent-client"}`), Capabilities: caps, LogLevel: "info"}
+	sess := core.Session{ID: "sid", PrincipalID: "agent-b", TokenID: "", Version: "2025-11-25", ClientInfo: json.RawMessage(`{"name":"agent-client"}`), Capabilities: caps, LogLevel: "info"}
 	if err := f.s.CreateSession(ctx, sess); err != nil {
 		t.Fatal(err)
 	}
@@ -832,7 +832,7 @@ func TestSessions(t *testing.T) {
 		t.Fatal("duplicate session ID accepted")
 	}
 	got, ok, err := f.s.GetSession(ctx, "sid")
-	if err != nil || !ok || got.PrincipalID != "orbit" || string(got.Capabilities) != string(caps) || got.Version != "2025-11-25" || got.CreatedAt.IsZero() {
+	if err != nil || !ok || got.PrincipalID != "agent-b" || string(got.Capabilities) != string(caps) || got.Version != "2025-11-25" || got.CreatedAt.IsZero() {
 		t.Fatalf("get: %+v %v %v", got, ok, err)
 	}
 	if err := f.s.SetSessionLogLevel(ctx, "sid", "debug"); err != nil {
@@ -874,7 +874,7 @@ func TestSessions(t *testing.T) {
 		t.Fatalf("prune: %+v %v", r, err)
 	}
 
-	f.s.CreateSession(ctx, core.Session{ID: "gone", PrincipalID: "orbit"})
+	f.s.CreateSession(ctx, core.Session{ID: "gone", PrincipalID: "agent-b"})
 	if err := f.s.DeleteSession(ctx, "gone"); err != nil {
 		t.Fatal(err)
 	}
@@ -889,10 +889,10 @@ func TestSessions(t *testing.T) {
 func TestTasks(t *testing.T) {
 	f := newFixture(t)
 	now := f.clock.Now()
-	if err := f.s.PutTask(ctx, core.Task{ID: "t1", PrincipalID: "orbit", Alias: "web", UpstreamTaskID: "up1", ExpiresAt: now.Add(time.Hour)}); err != nil {
+	if err := f.s.PutTask(ctx, core.Task{ID: "t1", PrincipalID: "agent-b", Alias: "web", UpstreamTaskID: "up1", ExpiresAt: now.Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.s.PutTask(ctx, core.Task{ID: "t2", PrincipalID: "orbit", Alias: "web", UpstreamTaskID: "up2"}); err != nil {
+	if err := f.s.PutTask(ctx, core.Task{ID: "t2", PrincipalID: "agent-b", Alias: "web", UpstreamTaskID: "up2"}); err != nil {
 		t.Fatal(err)
 	}
 	got, ok, err := f.s.GetTask(ctx, "t1")
@@ -927,27 +927,27 @@ func TestActivity(t *testing.T) {
 	f := newFixture(t)
 	base := f.clock.Now()
 	for i := 0; i < 5; i++ {
-		f.s.Record(core.Activity{At: base.Add(time.Duration(i) * time.Second), PrincipalID: "orbit", Alias: "web", Method: "tools/call", Name: "search", Outcome: "ok", Latency: 1500 * time.Microsecond})
+		f.s.Record(core.Activity{At: base.Add(time.Duration(i) * time.Second), PrincipalID: "agent-b", Alias: "web", Method: "tools/call", Name: "search", Outcome: "ok", Latency: 1500 * time.Microsecond})
 	}
-	f.s.Record(core.Activity{At: base.Add(-ActivityRetention - time.Hour), PrincipalID: "ilekun.cobalt", Alias: "st", Method: "tools/call", Name: "x", Outcome: "denied"})
+	f.s.Record(core.Activity{At: base.Add(-ActivityRetention - time.Hour), PrincipalID: "ilekun.workstation", Alias: "st", Method: "tools/call", Name: "x", Outcome: "denied"})
 	waitFor(t, func() bool {
 		all, _ := f.s.RecentActivity(ctx, ActivityFilter{Limit: 100})
 		return len(all) == 6
 	})
-	recent, err := f.s.RecentActivity(ctx, ActivityFilter{PrincipalID: "orbit", Limit: 3})
+	recent, err := f.s.RecentActivity(ctx, ActivityFilter{PrincipalID: "agent-b", Limit: 3})
 	if err != nil || len(recent) != 3 || !recent[0].At.Equal(base.Add(4*time.Second)) || recent[0].Latency != 1500*time.Microsecond {
 		t.Fatalf("recent: %+v %v", recent, err)
 	}
 	if byAlias, _ := f.s.RecentActivity(ctx, ActivityFilter{Alias: "st"}); len(byAlias) != 1 {
 		t.Fatalf("by alias: %+v", byAlias)
 	}
-	if denied, _ := f.s.RecentActivity(ctx, ActivityFilter{Outcome: "denied"}); len(denied) != 1 || denied[0].PrincipalID != "ilekun.cobalt" {
+	if denied, _ := f.s.RecentActivity(ctx, ActivityFilter{Outcome: "denied"}); len(denied) != 1 || denied[0].PrincipalID != "ilekun.workstation" {
 		t.Fatalf("by outcome: %+v", denied)
 	}
 	if sum, err := f.s.SummarizeActivity(ctx, base.Add(-time.Hour)); err != nil || sum != (ActivitySummary{Total: 5, OK: 5}) {
 		t.Fatalf("summary: %+v %v", sum, err)
 	}
-	if principals, aliases, err := f.s.ActivityFacets(ctx); err != nil || strings.Join(principals, ",") != "ilekun.cobalt,orbit" || strings.Join(aliases, ",") != "st,web" {
+	if principals, aliases, err := f.s.ActivityFacets(ctx); err != nil || strings.Join(principals, ",") != "agent-b,ilekun.workstation" || strings.Join(aliases, ",") != "st,web" {
 		t.Fatalf("facets: %v %v %v", principals, aliases, err)
 	}
 	r, _ := f.s.Prune(ctx)
@@ -975,18 +975,18 @@ func TestToolListings(t *testing.T) {
 	}
 	at := f.clock.Now()
 	tools := []json.RawMessage{json.RawMessage(`{"name":"search"}`), json.RawMessage(`{"name":"fetch"}`)}
-	if err := f.s.PutListing(ctx, core.ToolListing{Alias: "web", PrincipalID: "orbit", At: at, Tools: tools}); err != nil {
+	if err := f.s.PutListing(ctx, core.ToolListing{Alias: "web", PrincipalID: "agent-b", At: at, Tools: tools}); err != nil {
 		t.Fatal(err)
 	}
 	// Unknown servers are ignored.
 	if err := f.s.PutListing(ctx, core.ToolListing{Alias: "ghost", At: at}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.s.PutListing(ctx, core.ToolListing{Alias: "web", PrincipalID: "ilekun.cobalt", At: at.Add(time.Minute), Tools: tools[:1]}); err != nil {
+	if err := f.s.PutListing(ctx, core.ToolListing{Alias: "web", PrincipalID: "ilekun.workstation", At: at.Add(time.Minute), Tools: tools[:1]}); err != nil {
 		t.Fatal(err)
 	}
 	ls, err := f.s.Listings(ctx)
-	if err != nil || len(ls) != 1 || ls[0].Alias != "web" || ls[0].PrincipalID != "ilekun.cobalt" || !ls[0].At.Equal(at.Add(time.Minute)) ||
+	if err != nil || len(ls) != 1 || ls[0].Alias != "web" || ls[0].PrincipalID != "ilekun.workstation" || !ls[0].At.Equal(at.Add(time.Minute)) ||
 		len(ls[0].Tools) != 1 || string(ls[0].Tools[0]) != `{"name":"search"}` {
 		t.Fatalf("listings: %+v %v", ls, err)
 	}

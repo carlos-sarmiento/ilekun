@@ -33,6 +33,9 @@ type page struct {
 	Flash     string
 	Error     string
 	Data      any
+	// Matrix lays the page out like Assignments: the matrix fills the
+	// window below the heading.
+	Matrix bool
 }
 
 // Flash messages are chosen by code, so a link cannot inject text.

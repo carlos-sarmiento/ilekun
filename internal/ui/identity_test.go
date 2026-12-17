@@ -247,7 +247,7 @@ func TestAuditAndPageFallBackToSubjectLabel(t *testing.T) {
 func TestBrowserAPIRefusesNativeCredentialsAndOtherSessions(t *testing.T) {
 	h := newHarness(t, nil)
 	api := func(edit func(*http.Request)) int {
-		r := httptest.NewRequest(http.MethodPost, "https://ilekun.example/api/assignments", strings.NewReader(`{"principal":"orbit","server":"ilekun","assigned":true}`))
+		r := httptest.NewRequest(http.MethodPost, "https://ilekun.example/api/assignments", strings.NewReader(`{"principal":"agent-b","server":"ilekun","assigned":true}`))
 		r.RemoteAddr = proxyIP
 		setIdentity(r)
 		r.Header.Set("Origin", origin)

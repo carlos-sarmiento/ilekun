@@ -22,7 +22,7 @@ import (
 
 // Protocol revisions the callers speak.
 const (
-	v20251125 = "2025-11-25" // agent-harness, Claude Code
+	v20251125 = "2025-11-25" // agent runtimes, Claude Code
 	v20250618 = "2025-06-18" // Codex
 	v20260728 = "2026-07-28" // Claude Code (modern)
 )
@@ -39,7 +39,7 @@ func (b bearerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return b.base.RoundTrip(r)
 }
 
-// signedRequest is one request fossil's signer attested.
+// signedRequest is one request agent-a's signer attested.
 type signedRequest struct {
 	Method      string
 	Path        string // the request target the attestation binds
@@ -48,9 +48,9 @@ type signedRequest struct {
 	Attestation string
 }
 
-// agentTransport signs every request the way agent-harness's local request
-// signer does for fossil: a fresh v1 request attestation (aud ilekun) over
-// the exact method, path, content type, idempotency key and body.
+// agentTransport signs every request the way an agent runtime's local
+// request signer does for agent-a: a fresh v1 request attestation (aud
+// ilekun) over the exact method, path, content type, idempotency key and body.
 type agentTransport struct {
 	e    *Env
 	base http.RoundTripper
@@ -108,7 +108,7 @@ func (e *Env) agentAttestation(method, pathQuery, contentType, idempotencyKey st
 func (e *Env) agentAttestationWith(channel *mint.Channel, method, pathQuery, contentType, idempotencyKey string, body []byte) string {
 	e.t.Helper()
 	now := time.Now().Unix()
-	local, err := mint.LocalSession(e.agentKey, mint.LocalSessionClaims{AgentID: agentID, SessionID: "fossil-session", RuntimeID: agentRuntime, IssuedAt: now, ExpiresAt: now + 300,
+	local, err := mint.LocalSession(e.agentKey, mint.LocalSessionClaims{AgentID: agentID, SessionID: "agent-a-session", RuntimeID: agentRuntime, IssuedAt: now, ExpiresAt: now + 300,
 		ApprovalChannel: channel})
 	if err != nil {
 		e.t.Fatal(err)

@@ -16,7 +16,7 @@ services:
       - ilekun-data:/var/lib/ilekun
     networks:
       quickstart:
-        ipv4_address: 10.231.47.20
+        ipv4_address: 10.123.45.20
 
   # A tiny open MCP server. It shares Ilekun's network namespace, so Ilekun
   # reaches it at http://127.0.0.1:9000/mcp: Ilekun accepts plain http
@@ -45,14 +45,14 @@ services:
       - "${QUICKSTART_PUBLISH:-127.0.0.1:8080}:8080"
     networks:
       quickstart:
-        ipv4_address: 10.231.47.10
+        ipv4_address: 10.123.45.10
     depends_on: [ilekun]
 
 networks:
   quickstart:
     ipam:
       config:
-        - subnet: 10.231.47.0/24
+        - subnet: 10.123.45.0/24
 
 volumes:
   ilekun-data:

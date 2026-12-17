@@ -38,7 +38,7 @@ ENV HOME=/tmp \
     npm_config_update_notifier=false \
     UV_CACHE_DIR=/tmp/.cache/uv
 
-USER 1025:1025
+USER 10001:10001
 WORKDIR /var/lib/ilekun
 EXPOSE 8690
 ENTRYPOINT ["/usr/local/bin/ilekun"]

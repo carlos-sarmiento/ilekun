@@ -13,10 +13,10 @@ import (
 	"github.com/carlos-sarmiento/ilekun/internal/nebartva/mint"
 )
 
-// e2eProfile is fossil's profile for webhook sessions in this run.
+// e2eProfile is agent-a's profile for webhook sessions in this run.
 const e2eProfile = "webhook-runs"
 
-// signedPost sends one JSON-RPC message as fossil to path, attested over
+// signedPost sends one JSON-RPC message as agent-a to path, attested over
 // signedPath (normally the same path), with an optional session.
 func (e *Env) signedPost(t *testing.T, path, signedPath, session string, message map[string]any) (int, http.Header, map[string]any) {
 	t.Helper()
@@ -42,7 +42,7 @@ func initializeMessage() map[string]any {
 		"protocolVersion": v20251125, "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "e2e-raw", "version": "1"}}}
 }
 
-// profiles: fossil gets a profile for webhook sessions. With an
+// profiles: agent-a gets a profile for webhook sessions. With an
 // attestation over /mcp/p/<profile> it sees only the profile's servers,
 // reaches the Nebartva-aware vault through the relay from there, and its
 // sessions and list changes stay on their own path.
@@ -63,9 +63,9 @@ func (s *suite) profiles(t *testing.T) {
 	}
 
 	signer := &agentTransport{e: e, base: http.DefaultTransport}
-	main := e.connect(t, "fossil-main", v20251125, signer)
-	hook := e.connectPath(t, "fossil-webhook", profilePath, v20251125, signer)
-	hookModern := e.connectPath(t, "fossil-webhook-modern", profilePath, v20260728, signer)
+	main := e.connect(t, "agent-a-main", v20251125, signer)
+	hook := e.connectPath(t, "agent-a-webhook", profilePath, v20251125, signer)
+	hookModern := e.connectPath(t, "agent-a-webhook-modern", profilePath, v20260728, signer)
 	wantProfile := append(append(fixtureTools("modern"), "vault__read_secret", "vault__whoami"), baselineTools()...)
 	for _, c := range []*client{hook, hookModern} {
 		if got := c.toolNames(); !sameSet(got, wantProfile) {
@@ -74,11 +74,11 @@ func (s *suite) profiles(t *testing.T) {
 	}
 	wantMain := append(append(fixtureTools("legacy", "ledger"), "vault__read_secret", "vault__whoami"), baselineTools()...)
 	if got := main.toolNames(); !sameSet(got, wantMain) {
-		t.Fatalf("fossil's /mcp tools = %v, want %v", got, wantMain)
+		t.Fatalf("agent-a's /mcp tools = %v, want %v", got, wantMain)
 	}
-	t.Logf("fossil on %s lists %d tools (the profile's), on /mcp %d (its own)", profilePath, len(wantProfile), len(wantMain))
+	t.Logf("agent-a on %s lists %d tools (the profile's), on /mcp %d (its own)", profilePath, len(wantProfile), len(wantMain))
 
-	// The profile reaches the vault through the relay, as fossil itself.
+	// The profile reaches the vault through the relay, as agent-a itself.
 	agentsBefore, _ := e.fx.vault.seen()
 	if text := hook.mustCall("vault__whoami", map[string]any{}); text != "vault:caller="+agentID {
 		t.Errorf("vault__whoami from the profile = %q", text)
@@ -87,7 +87,7 @@ func (s *suite) profiles(t *testing.T) {
 		t.Errorf("modern__echo from the profile = %q", text)
 	}
 	if sent, ok := signer.lastPOST(`"vault__whoami"`); !ok || sent.Path != profilePath {
-		t.Errorf("fossil signed vault__whoami for %q, want %s", sent.Path, profilePath)
+		t.Errorf("agent-a signed vault__whoami for %q, want %s", sent.Path, profilePath)
 	}
 	if agents, rejected := e.fx.vault.seen(); len(agents) <= len(agentsBefore) || len(rejected) > 0 {
 		t.Errorf("vault verified %v (before %v), rejected %v", agents, agentsBefore, rejected)
@@ -96,7 +96,7 @@ func (s *suite) profiles(t *testing.T) {
 		t.Errorf("the profile called legacy__echo, which only /mcp has: %q", text)
 	}
 	if _, activity := u.get("/activity?principal=" + agentID); !strings.Contains(activity, `<span class="mono">`+e2eProfile+`</span>`) {
-		t.Errorf("/activity does not show the profile of fossil's calls")
+		t.Errorf("/activity does not show the profile of agent-a's calls")
 	}
 
 	// Inbound authentication binds the path: an attestation over /mcp
@@ -108,7 +108,7 @@ func (s *suite) profiles(t *testing.T) {
 		t.Errorf("attestation over %s sent to /mcp: %d, want 401", profilePath, code)
 	}
 
-	// A profile fossil doesn't have is refused with a JSON-RPC error.
+	// A profile agent-a doesn't have is refused with a JSON-RPC error.
 	code, _, rpc := e.signedPost(t, "/mcp/p/nope", "/mcp/p/nope", "", initializeMessage())
 	if errObj, _ := rpc["error"].(map[string]any); code != http.StatusNotFound || errObj == nil || !strings.Contains(errObj["message"].(string), "nope") {
 		t.Errorf("undefined profile: %d %v, want 404 with a JSON-RPC error", code, rpc)
@@ -153,14 +153,14 @@ func (s *suite) profiles(t *testing.T) {
 		}
 	}
 	if main.waitToolsChanged(2 * time.Second) {
-		t.Errorf("fossil's /mcp session got tools/list_changed for the profile's assignment")
+		t.Errorf("agent-a's /mcp session got tools/list_changed for the profile's assignment")
 	}
 	if contains(main.toolNames(), "creds__echo") {
-		t.Errorf("fossil's /mcp catalog picked up the profile's assignment")
+		t.Errorf("agent-a's /mcp catalog picked up the profile's assignment")
 	}
 	u.assign(agentID, "modern", true)
 	if !main.waitToolsChanged(20 * time.Second) {
-		t.Errorf("fossil's /mcp session got no tools/list_changed for its own assignment")
+		t.Errorf("agent-a's /mcp session got no tools/list_changed for its own assignment")
 	}
 	if hook.waitToolsChanged(2*time.Second) || hookModern.waitToolsChanged(time.Second) {
 		t.Errorf("a profile session got tools/list_changed for the main catalog's assignment")

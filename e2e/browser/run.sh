@@ -16,7 +16,7 @@ work="$(mktemp -d)"
 ilekun_port=18790
 proxy_port=18791
 web_port=18793    # open HTTP fixture
-almanac_port=18794  # Nebartva-aware fixture: 401 without an attestation
+docs_port=18794  # Nebartva-aware fixture: 401 without an attestation
 locker_port=18795 # Nebartva-aware fixture whose listing needs a grant (403)
 sealed_port=18796 # Nebartva-aware fixture that refuses Ilekun's identity (401)
 nebartva_port=18797 # fake_nebartva.py: Nebartva's agent list
@@ -41,7 +41,7 @@ python3 "$here/fake_nebartva.py" "$nebartva_port" "$work/nebartva-ca.pem" "$work
 pids+=($!)
 "$work/bin/fixture-http" -addr "127.0.0.1:$web_port" -era legacy -name web 2>"$work/web.log" &
 pids+=($!)
-"$work/bin/fixture-http" -addr "127.0.0.1:$almanac_port" -era legacy -name almanac -require-header Nebartva-Request 2>"$work/almanac.log" &
+"$work/bin/fixture-http" -addr "127.0.0.1:$docs_port" -era legacy -name docs -require-header Nebartva-Request 2>"$work/docs.log" &
 pids+=($!)
 "$work/bin/fixture-http" -addr "127.0.0.1:$locker_port" -era modern -name locker -require-header Nebartva-Request -list-grant locker.list 2>"$work/locker.log" &
 pids+=($!)
@@ -93,7 +93,7 @@ done
 
 BASE_URL="http://127.0.0.1:$proxy_port" FIXTURE_STDIO="$fixture" \
   MCP_URL="http://127.0.0.1:$ilekun_port/mcp" WEB_URL="http://127.0.0.1:$web_port/mcp" \
-  ALMANAC_URL="http://127.0.0.1:$almanac_port/mcp" DOWN_URL="http://127.0.0.1:$down_port/mcp" \
+  DOCS_URL="http://127.0.0.1:$docs_port/mcp" DOWN_URL="http://127.0.0.1:$down_port/mcp" \
   LOCKER_URL="http://127.0.0.1:$locker_port/mcp" SEALED_URL="http://127.0.0.1:$sealed_port/mcp" \
   SCREENSHOT_DIR="${SCREENSHOT_DIR:-$work/shots}" \
   nice -n 19 uv run -q --no-project --with playwright --with pytest \

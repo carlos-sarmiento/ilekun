@@ -639,7 +639,7 @@ func (u *UI) checkServer(w http.ResponseWriter, r *http.Request) {
 // addGrant adds a named grant with no tools yet.
 func (u *UI) addGrant(w http.ResponseWriter, r *http.Request) {
 	alias := r.PathValue("alias")
-	u.changeGrants(w, r, alias, "#grants", "grant added", func(g *core.ToolGrants) {
+	u.changeGrants(w, r, alias, "", "grant added", func(g *core.ToolGrants) {
 		g.Grants = append(g.Grants, core.NamedGrant{Name: strings.TrimSpace(r.PostFormValue("name")), Description: r.PostFormValue("description")})
 	})
 }
@@ -649,7 +649,7 @@ func (u *UI) addGrant(w http.ResponseWriter, r *http.Request) {
 // than opening to read or write.
 func (u *UI) removeGrant(w http.ResponseWriter, r *http.Request) {
 	alias, name := r.PathValue("alias"), r.PostFormValue("name")
-	u.changeGrants(w, r, alias, "#grants", "grant removed", func(g *core.ToolGrants) {
+	u.changeGrants(w, r, alias, "", "grant removed", func(g *core.ToolGrants) {
 		g.Grants = slices.DeleteFunc(g.Grants, func(n core.NamedGrant) bool { return n.Name == name })
 		for tool, n := range g.Tools {
 			if n == name {
@@ -666,7 +666,7 @@ func (u *UI) removeGrant(w http.ResponseWriter, r *http.Request) {
 // write by its hint, closed, or one grant.
 func (u *UI) setUnassigned(w http.ResponseWriter, r *http.Request) {
 	alias, value := r.PathValue("alias"), r.PostFormValue("unassigned")
-	u.changeGrants(w, r, alias, "#grants", "unassigned tools changed", func(g *core.ToolGrants) {
+	u.changeGrants(w, r, alias, "", "unassigned tools changed", func(g *core.ToolGrants) {
 		g.Unassigned = value
 	})
 }
@@ -675,9 +675,8 @@ func (u *UI) setUnassigned(w http.ResponseWriter, r *http.Request) {
 // its readOnlyHint, with no assignment.
 const toolGrantDefault = ""
 
-// setToolGrants saves the grant of every tool the form lists or, for
-// "Set checked", the one grant chosen for every checked tool. A tool the
-// form doesn't list, such as one the upstream no longer offers, keeps its
+// setToolGrants saves the grant of every tool the form lists; a matrix
+// cell without JS posts one. A tool the form doesn't list keeps its
 // assignment.
 func (u *UI) setToolGrants(w http.ResponseWriter, r *http.Request) {
 	alias := r.PathValue("alias")
@@ -685,67 +684,66 @@ func (u *UI) setToolGrants(w http.ResponseWriter, r *http.Request) {
 		u.fail(w, r, err)
 		return
 	}
-	set := func(g *core.ToolGrants, tool, grant string) {
-		if grant == toolGrantDefault {
-			delete(g.Tools, tool)
-			return
-		}
-		g.Tools[tool] = grant
-	}
-	if r.PostForm.Get("action") == "bulk" {
-		picked := r.PostForm["pick"]
-		if len(picked) == 0 {
-			p, err := u.loadServerPage(r.Context(), alias)
-			if err != nil {
-				u.fail(w, r, err)
-				return
-			}
-			u.render(w, r, http.StatusBadRequest, "server", alias, page{Nav: "servers", Error: "Check the tools to set first.", Data: p})
-			return
-		}
-		grant := r.PostForm.Get("bulk_grant")
-		u.changeGrants(w, r, alias, "#tools", "tool grants saved", func(g *core.ToolGrants) {
-			for _, tool := range picked {
-				set(g, tool, grant)
-			}
-		})
-		return
-	}
-	u.changeGrants(w, r, alias, "#tools", "tool grants saved", func(g *core.ToolGrants) {
+	u.changeGrants(w, r, alias, "#tool-"+r.PostForm.Get("tool"), "tool grants saved", func(g *core.ToolGrants) {
 		for _, tool := range r.PostForm["tool"] {
-			set(g, tool, r.PostForm.Get("grant:"+tool))
+			setToolGrant(g, tool, r.PostForm.Get("grant:"+tool))
 		}
 	})
 }
 
-// changeGrants applies fn to a copy of the server's grant policy and saves
-// it; a policy the store refuses is shown on the page.
-func (u *UI) changeGrants(w http.ResponseWriter, r *http.Request, alias, anchor, what string, fn func(*core.ToolGrants)) {
-	p, err := u.loadServerPage(r.Context(), alias)
+// errNotGranted refuses grant changes on a server of another kind.
+var errNotGranted = &store.ValidationError{Problems: []string{"only granted servers have grants"}}
+
+// updateGrants applies fn to a copy of the server's grant policy and saves
+// it.
+func (u *UI) updateGrants(r *http.Request, alias string, fn func(*core.ToolGrants)) (core.Server, error) {
+	srv, ok, err := u.store.Server(r.Context(), alias)
 	if err != nil {
-		u.fail(w, r, err)
-		return
+		return srv, err
 	}
-	if p.Server.Kind != core.KindGranted {
-		u.render(w, r, http.StatusBadRequest, "server", alias, page{Nav: "servers", Error: "Only granted servers have grants.", Data: p})
-		return
+	if !ok {
+		return srv, fmt.Errorf("server %q: %w", alias, store.ErrNotFound)
 	}
-	grants := core.ToolGrants{Grants: slices.Clone(p.Server.ToolGrants.Grants), Tools: maps.Clone(p.Server.ToolGrants.Tools), Unassigned: p.Server.ToolGrants.Unassigned}
+	if srv.Kind != core.KindGranted {
+		return srv, errNotGranted
+	}
+	grants := core.ToolGrants{Grants: slices.Clone(srv.ToolGrants.Grants), Tools: maps.Clone(srv.ToolGrants.Tools), Unassigned: srv.ToolGrants.Unassigned}
 	if grants.Tools == nil {
 		grants.Tools = map[string]string{}
 	}
 	fn(&grants)
-	if _, err := u.store.SetToolGrants(r.Context(), alias, grants); err != nil {
+	return u.store.SetToolGrants(r.Context(), alias, grants)
+}
+
+// changeGrants applies fn through updateGrants and returns to the tool
+// grants page; a policy the store refuses is shown there.
+func (u *UI) changeGrants(w http.ResponseWriter, r *http.Request, alias, anchor, what string, fn func(*core.ToolGrants)) {
+	if _, err := u.updateGrants(r, alias, fn); err != nil {
 		status, msg := errorStatus(err)
-		if status == http.StatusInternalServerError {
+		if status == http.StatusInternalServerError || status == http.StatusNotFound {
 			u.fail(w, r, err)
 			return
 		}
-		u.render(w, r, status, "server", alias, page{Nav: "servers", Error: msg, Data: p})
+		p, sp, lerr := u.loadGrantsPage(r, alias)
+		if lerr != nil {
+			u.fail(w, r, lerr)
+			return
+		}
+		u.render(w, r, status, "grants", sp.Server.Alias+" tool grants", page{Nav: "servers", Matrix: true, Error: msg, Data: p})
 		return
 	}
 	u.log.Info(what, operatorAttr(r), "alias", alias)
-	redirect(w, r, "/servers/"+alias+anchor, "saved")
+	redirect(w, r, "/servers/"+alias+"/grants"+anchor, "saved")
+}
+
+// setToolGrant gives tool its own grant, or with toolGrantDefault takes it
+// away.
+func setToolGrant(g *core.ToolGrants, tool, grant string) {
+	if grant == toolGrantDefault {
+		delete(g.Tools, tool)
+		return
+	}
+	g.Tools[tool] = grant
 }
 
 // Credentials are managed on the server's own page; values are write-only.

@@ -43,12 +43,12 @@ func TestRelayedCatalogDependsOnCallerSession(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": msg.ID, "result": result})
 	}))
 	defer hs.Close()
-	srv := core.Server{Alias: "run-tools", Kind: core.KindNebartva, Transport: core.TransportHTTP, URL: hs.URL, Generation: "auto", Isolation: "per_principal", Enabled: true, Revision: 1, NebartvaService: "binder"}
+	srv := core.Server{Alias: "run-tools", Kind: core.KindNebartva, Transport: core.TransportHTTP, URL: hs.URL, Generation: "auto", Isolation: "per_principal", Enabled: true, Revision: 1, NebartvaService: "notes"}
 	c, err := e.eng.conn(context.Background(), srv, "auden", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, run := range []string{"no_action", "fork_to_ikat", "no_action"} {
+	for _, run := range []string{"no_action", "start_task", "no_action"} {
 		opts := &upstream.CallOptions{Sign: func(_ context.Context, r *http.Request, _ []byte) error { r.Header.Set("X-Test-Run", run); return nil }}
 		items, _, err := c.list(context.Background(), "tools/list", opts, false)
 		if err != nil {

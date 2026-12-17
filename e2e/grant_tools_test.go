@@ -11,7 +11,7 @@ import (
 	"github.com/carlos-sarmiento/ilekun/internal/nebartva/mint"
 )
 
-// agentGrantTools is scenario (c3): fossil uses Nebartva's grant tools
+// agentGrantTools is scenario (c3): agent-a uses Nebartva's grant tools
 // through Ilekun's nebartva built-in, which relays its calls to the
 // authority MCP: list_services, request_grant, the operator's
 // approval, grant_status, then the granted call. A headless session is
@@ -22,9 +22,9 @@ func (s *suite) agentGrantTools(t *testing.T) {
 	if !e.bin.authorityRelay {
 		t.Skip("this Nebartva has no authority relay; build one that has with NEBARTVA_SRC")
 	}
-	c := e.connect(t, "fossil-grants", v20251125, &agentTransport{e: e, base: http.DefaultTransport})
+	c := e.connect(t, "agent-a-grants", v20251125, &agentTransport{e: e, base: http.DefaultTransport})
 	if got := c.toolNames(); !sameSet(intersect(got, grantTools), grantTools) {
-		t.Fatalf("fossil tools = %v, want the grant tools %v", got, grantTools)
+		t.Fatalf("agent-a tools = %v, want the grant tools %v", got, grantTools)
 	}
 	before := len(e.authority.all())
 
@@ -41,7 +41,7 @@ func (s *suite) agentGrantTools(t *testing.T) {
 		t.Fatalf("nebartva__request_grant through Ilekun: %s", result)
 	}
 	item := nebartvaOperator{t: t, e: e}.decide(pending["request_id"].(string), true)
-	t.Logf("fossil's request_grant through Ilekun reached Nebartva's operator channel (agent %v); approved", item["agent_id"])
+	t.Logf("agent-a's request_grant through Ilekun reached Nebartva's operator channel (agent %v); approved", item["agent_id"])
 
 	status := c.mustCall("nebartva__grant_status", map[string]any{})
 	var grants struct {
@@ -64,12 +64,12 @@ func (s *suite) agentGrantTools(t *testing.T) {
 		t.Errorf("vault__read_secret after approval = %q", text)
 	}
 
-	// Every identified authority call Ilekun made for fossil carried only a
+	// Every identified authority call Ilekun made for agent-a carried only a
 	// relayed attestation, never the token principals' headers.
 	relayed := 0
 	for _, h := range e.authority.all()[before:] {
 		if h.Get(mint.AgentSessionHeader) != "" || h.Get(mint.ApprovalProofHeader) != "" {
-			t.Errorf("authority call for fossil carried %s/%s", mint.AgentSessionHeader, mint.ApprovalProofHeader)
+			t.Errorf("authority call for agent-a carried %s/%s", mint.AgentSessionHeader, mint.ApprovalProofHeader)
 		}
 		if h.Get(mint.RequestHeader) != "" {
 			relayed++
@@ -80,13 +80,13 @@ func (s *suite) agentGrantTools(t *testing.T) {
 	}
 
 	// A headless session (a webhook run) has no approval channel.
-	headless := e.connect(t, "fossil-headless", v20251125, &agentTransport{e: e, base: http.DefaultTransport, headless: true})
+	headless := e.connect(t, "agent-a-headless", v20251125, &agentTransport{e: e, base: http.DefaultTransport, headless: true})
 	text, isError := headless.call("nebartva__request_grant", map[string]any{"purpose": "Headless", "service": vaultServiceID, "type": vaultCapability,
 		"payload": map[string]string{"secret": "delta"}, "scope": "agent", "standing": false, "ttl_seconds": 3600})
 	if !isError || !strings.Contains(text, "approval_channel_required") || !strings.Contains(text, "no approval channel") {
 		t.Errorf("headless request_grant: isError=%v %q", isError, text)
 	}
-	t.Logf("fossil used list_services, request_grant and grant_status through Ilekun with %d relayed attestations; headless: %s", relayed, text)
+	t.Logf("agent-a used list_services, request_grant and grant_status through Ilekun with %d relayed attestations; headless: %s", relayed, text)
 }
 
 func intersect(got, want []string) []string {
